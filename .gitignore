@@ -1,0 +1,3 @@
+bin/
+*.o
+*.ncu-rep
