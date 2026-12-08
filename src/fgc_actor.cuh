@@ -38,6 +38,13 @@ __device__ __forceinline__ uint64_t ld_acq64(const void* p) {
   asm volatile("ld.acquire.gpu.global.u64 %0, [%1];" : "=l"(v) : "l"(p) : "memory");
   return v;
 }
+__device__ __forceinline__ uint64_t ld_rlx64(const void* p) {
+  uint64_t v;
+  asm volatile("ld.relaxed.gpu.global.u64 %0, [%1];" : "=l"(v) : "l"(p) : "memory");
+  return v;
+}
+// acquire after a relaxed probe that succeeded (probes that fail pay nothing)
+__device__ __forceinline__ void fence_acq() { asm volatile("fence.acq_rel.gpu;" ::: "memory"); }
 __device__ __forceinline__ void st_rel(void* p, uint32_t v) {
   asm volatile("st.release.gpu.global.u32 [%0], %1;" :: "l"(p), "r"(v) : "memory");
 }
@@ -375,7 +382,8 @@ private:
     auto ring    = reinterpret_cast<Slot<T>*>(args(mb).slots) + ((uint64_t)q << lg);
     auto slot    = ring + (t & ((1u << lg) - 1));
     uint32_t lap = (t >> lg) << 1;
-    if (ld_acq(&slot->seq) != lap) return false;
+    if (ld_rlx(&slot->seq) != lap) return false;
+    fence_acq();
     slot->from = marker ? (me_ | kMarker) : me_;
     if constexpr (kGroup) slot->to = dst;
     slot->msg = msg;
@@ -415,8 +423,9 @@ private:
     while (k < rt_->recv_batch && !blocked<App>(mb)) {
       auto slot    = ring + (head & mask);
       uint32_t lap = (head >> lg) << 1;
-      uint64_t hdr = ld_acq64(slot);
+      uint64_t hdr = ld_rlx64(slot);
       if ((uint32_t)hdr != lap + 1) break;
+      fence_acq();
       T msg = l2_load(&slot->msg);
       st_rel(&slot->seq, lap + 2);
       ++head;
@@ -481,8 +490,9 @@ private:
       uint32_t lap = ((head + m) >> lg) << 1;
       uint64_t hdr = 0;
       if (m < S) {
-        hdr = ld_acq64(slot);
+        hdr = ld_rlx64(slot);
         if ((uint32_t)hdr != lap + 1) atomicMin(const_cast<uint32_t*>(&ctl[2]), m);
+        else fence_acq();
       }
       group_sync();
       uint32_t c = ctl[2];
@@ -533,8 +543,9 @@ private:
       unpub_[mb] = 0;
     }
     uint32_t target = kTerm == FGC_TERM_T2 ? rt_->num_actors >> rt_->lg_block : rt_->num_actors;
-    if (ld_acq(&term_[mb].done) != target) return false;
-    return ld_acq(&term_[mb].recvd) == ld_acq(&term_[mb].sent);
+    if (ld_rlx(&term_[mb].done) != target) return false;
+    fence_acq();
+    return ld_rlx(&term_[mb].recvd) == ld_rlx(&term_[mb].sent);
   }
 
   const fgc_rt_args_t* rt_;

@@ -283,6 +283,7 @@ static int run_one(std::string app, uint32_t ctas, uint32_t block, uint32_t size
   Launch* L_d = nullptr;
   CK(cudaMalloc(&L_d, sizeof(Launch)));
 
+  int timed_out = 0;
   std::vector<uint64_t> h_time((size_t)ctas * 2);
   for (uint32_t rep = 0; rep < reps; ++rep) {
     reset_all();
@@ -329,13 +330,14 @@ static int run_one(std::string app, uint32_t ctas, uint32_t block, uint32_t size
     printf("%s,%s,%s,%u,%u,%u,%s,%llu\n", design_name(), app.c_str(), machine, N, size, rep,
            ab ? "TIMEOUT" : (errors ? "FAIL" : "PASS"), (unsigned long long)ns);
     fflush(stdout);
+    if (ab) timed_out = 1;
     if (ab || errors) break;
   }
   for (auto& b : g_bufs) CK(cudaFree(b.p));
   g_bufs.clear();
   if (table_d) CK(cudaFree(table_d));
   CK(cudaFree(L_d));
-  return 0;
+  return timed_out;
 }
 
 int main(int argc, char** argv) {
@@ -349,7 +351,8 @@ int main(int argc, char** argv) {
   while (pos <= sizes.size()) {
     size_t c = sizes.find(',', pos);
     if (c == std::string::npos) c = sizes.size();
-    run_one(app, ctas, block, (uint32_t)atoi(sizes.substr(pos, c - pos).c_str()), reps, timeout_s, ring_slots, R, K);
+    // a timeout at one size skips the larger ones
+    if (run_one(app, ctas, block, (uint32_t)atoi(sizes.substr(pos, c - pos).c_str()), reps, timeout_s, ring_slots, R, K)) break;
     pos = c + 1;
   }
   return 0;
