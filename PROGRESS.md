@@ -1,6 +1,8 @@
 # Progress / handoff: NVIDIA port of the vortex-actor ISPASS sweep
 
-Last update: 2026-12-08. Goal and background: see `CLAUDE.md`.
+Last update: 2026-12-08 (evening). Goal and background: see `CLAUDE.md`. **Results: see `REPORT.md`.**
+
+> Update: the H200 sweeps (256 to 131,072 actors, all 36 designs at 256), the A100 256-actor sweep, the rp ring-1024 reruns and Nsight Compute runs are done; analysis and findings are in `REPORT.md`. Sections 1, 5 and 6 below are the earlier plan and are kept for history. Next steps: `REPORT.md` sections 7 and 8, plus porting ps / pl / ts.
 
 ## 1. Status at a glance
 

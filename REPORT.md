@@ -1,100 +1,230 @@
-# NVIDIA reproduction of the Vortex actor-messaging sweep: interim report
+# Fine-grained actor messaging: NVIDIA (A100, H200) vs Vortex SimX
 
-Status: 2026-12-08, interim. One GPU (A100-PCIE-40GB), one machine size (256 actors), 3 of 6 apps.
-Data: `results/a100_sweep.csv`. Script: `python3 scripts/compare.py results/a100_sweep.csv`.
+Status: 2026-12-08. Covers 3 of the 6 apps (histogram, index gather, random permutation), 36 designs,
+256 to 131,072 actors on an H200 and 256 actors on an A100. Every number below can be regenerated
+with the scripts listed in section 9.
 
-## 1. What was run
+## 0. Summary
 
-- **Runtime:** CUDA port of `fgc_actor.h` (vortex-actor, branch `ispass`). Same queue, claim, publish, receive and termination algorithms, same defaults (ring 32 slots per consumer, R = 8, K = 16, FGC_STAGE 256, FGC_OUT 8). Porting details are in `PROGRESS.md` section 3.
-- **Apps:** histogram (hs), index gather (ig), random permutation (rp), with SimX's input sizes: m16 / m256 / m4096 (hs, ig, with 16 entries per actor) and l16 / l256 / l4096 (rp). PageRank push/pull and topological sort are not ported yet.
-- **Machine:** 4 CTAs x 2 warps x 32 lanes = **256 actors**, one actor per thread. That is the same actor count and CTA size (64 threads) as SimX `4x4x16`; the warp is 32 lanes instead of 16.
-- **Designs:** 29 of 36. All non-SPSC designs plus `o0s0e0/e1/e2`. SPSC with warp or CTA senders (`o0s1*`, `o0s2*`) and `o0s0e0` for rp had not run when the GPU allocation ended.
-- **Measurement:** time from the first CTA's start to the last CTA's end (`%globaltimer`), 2 repetitions, median. Every run passed its host correctness check (534/534). Run-to-run spread: median 0.8%, max 39% (a few short runs).
-- **Metric:** as in the SimX analysis, slowdown = time / best design in the same (machine, app, size). Geomeans below are over the same 29 designs x 9 (app, size) cells on both sides; the SimX side is the `4x4x16` rows of `runs.csv`.
+1. **The best design is different on NVIDIA.** SimX picks MPSC-actor with thread senders and
+   counters (`o1s0e1` / `o1s0e2`) in all 9 matching cells. On both the A100 and the H200, MPSC-warp
+   or MPSC-CTA with thread senders (`o2s0e*`, `o3s0e*`) wins every cell, at every actor count
+   from 256 to 131,072. `o1s0e1` is 1.4x to 2.1x slower than the best design.
+2. **The trends along the axes reproduce.**
+   - Done markers are the worst termination method, and their penalty grows with actor count (N^2).
+   - Global and per-CTA counters tie up to 16K actors.
+   - SPSC is far worse than any MPSC design, and aggregating sends helps SPSC a lot.
+   - Under MPSC queues, thread senders are best up to 32K actors.
+3. **The key question: does send aggregation start to pay off with many actors? Yes, at full-GPU scale, under MPSC-actor queues.**
+   - Up to 32,768 actors, warp and CTA senders lose to thread senders on the H200.
+   - The penalty shrinks steadily: warp/thread 1.45 (256 actors), 1.39 (4K), 1.22 (32K), **0.95 (131K)**; CTA/thread **0.94 at 131K**.
+   - At 131K actors, aggregation wins for index gather and random permutation (0.80 to 0.95). It does not win for histogram (1.09 to 1.12).
+   - **The measured mechanism is not the one hypothesized.** Aggregation does not reduce L2 atomics: about 51M with every sender. The run becomes memory-latency bound instead: the queues exceed L2 and cycles per issued instruction rise 2.5x to 3x.
+4. **New finding: the group topologies deadlock at scale.** MPSC-warp and MPSC-CTA with random
+   permutation (request/reply in both directions) stop making progress from 1,024 actors with the
+   default rings (32 slots per consumer).
+   - With 1,024-slot rings they finish, up to 32K actors.
+   - At 131K actors they hang again even with 1,024 slots.
+   - The hang goes away with more ring capacity, so it looks like a resource cycle in the runtime design, not a port bug. The SimX sweep (256 actors or fewer) would not hit it. This needs checking with Mitul.
 
-## 2. Main result: the best design differs
+## 1. Setup
 
-| | SimX 4x4x16 (256 actors) | A100 4x2x32 (256 actors) |
+| | SimX (Mitul) | NVIDIA (this work) |
 |---|---|---|
-| Best overall (geomean slowdown) | `o1s0e1` 1.00, `o1s0e2` 1.01 | `o2s0e1` 1.00, `o2s0e2` 1.00 |
-| Next | `o2s0e1` 1.43, `o2s0e2` 1.43, `o3s0e2` 1.71 | `o3s0e1` 1.04, `o3s0e2` 1.04, `o3s2e2` 1.19 |
-| Best in each (app, size) cell | `o1s0e2` x5, `o1s0e1` x4 | `o2s0e2` x5, `o2s0e1` x3, `o3s0e1` x1 |
-| `o1s0e1` (SimX best) | 1.00 | about 1.7 to 2.1 in every cell |
-| Worst measured | `o0s0e1` 58.4, `o0s0e2` 58.3 | `o0s0e2` 35.0, `o0s0e1` 28.3 |
+| Runtime | `fgc_actor.h`, vortex-actor `ispass` | CUDA port, same algorithms (`src/fgc_actor.cuh`) |
+| Designs | 36 = 4 topologies x 3 senders x 3 terminations | same 36, compiled in per binary |
+| Apps here | histogram (hs), index gather (ig), random permutation (rp) | same, same hashes and sizes |
+| Sizes | hs/ig `-m16/256/4096 -l16`, rp `-l16/256/4096` | same |
+| Runtime params | ring 32 slots/consumer, R 8, K 16, STAGE 256, OUT 8 | same (rp at >=1K actors: ring 1024, section 6) |
+| Machines | 1x4x4 (16), 1x4x16 (64), 4x4x16 (256 actors) | CTAs x 2 warps x 32 lanes: 256, 1K, 4K, 16K, 32K, 131K actors on the H200; 256 on the A100 |
+| Metric | cycles, deterministic | `%globaltimer` first CTA start to last CTA end; median of 2 to 3 reps |
 
-**Measured:** on the A100, an MPSC-warp queue with thread senders (`o2s0e*`) is the fastest design in 8 of 9 cells, and MPSC-CTA with thread senders is within 4% of it. MPSC-actor, which SimX ranks first everywhere, is 1.66x to 2.12x slower than the best design in every cell.
+- One actor = one thread, and every CTA is co-resident (checked with the occupancy API before each launch).
+- CTAs are 64 threads everywhere, as in SimX `4x4x16`. The warp is 32 lanes instead of 16.
+- Every reported run passed the host correctness check: 2,779 H200 runs and 534 A100 runs.
+- The 55 H200 runs that did not finish are listed in section 6 (deadlock) and section 4 (N^2 designs at large N).
+- Run-to-run spread on the H200: median 0.3% to 1.1% per file; 90th percentile at most 6.7%.
+- Slowdown = time / time of the best design in the same (machine, app, size), as in the SimX analysis. Averages are geomeans.
 
-## 3. Axis averages (geomean slowdown, 256 actors)
+## 2. 256 actors: SimX vs NVIDIA, all 36 designs
 
-| Axis | Level | SimX | A100 |
+Geomean slowdown over the 9 (app, size) cells; SimX restricted to the same 3 apps (`4x4x16` rows of `runs.csv`).
+
+| Axis | Level | SimX | H200 | A100* |
+|---|---|---|---|---|
+| Topology | SPSC | 16.3 | 8.62 | 31.5 |
+| | MPSC-actor | **2.73** | 2.63 | 2.65 |
+| | MPSC-warp | 3.83 | **1.89** | **1.99** |
+| | MPSC-CTA | 4.57 | 1.92 | 2.26 |
+| Sender | thread | 5.42 | 3.92 | 3.18 |
+| | warp | 6.30 | 2.87 | 2.70 |
+| | CTA | **4.33** | **2.42** | **2.31** |
+| Termination | done markers | 12.6 | 6.88 | 5.41 |
+| | global counters | **3.42** | **1.99** | **2.01** |
+| | per-CTA counters | **3.42** | **1.99** | 2.02 |
+| Best designs | | `o1s0e1` 1.00, `o1s0e2` 1.01, `o2s0e1` 1.43 | `o2s0e2` 1.02, `o2s0e1` 1.02, `o3s0e1` 1.02 | `o2s0e1` 1.00, `o2s0e2` 1.00, `o3s0e1` 1.04 |
+| `o1s0e1` | | 1.00 | 1.74 | ~1.9 |
+| Worst | | `o0s0e0` 152 | `o0s0e0` 65 | `o0s0e2` 35 |
+
+\* The A100 ran 29 of the 36 designs (no `o0s1*`, `o0s2*`), so its SPSC and sender-axis averages are not comparable with the other two columns.
+
+**Sender x topology (geomean over terminations; thread / warp / CTA sender):**
+
+| Topology | SimX | H200 |
+|---|---|---|
+| SPSC | 80.3 / 11.2 / 4.80 | 35.2 / 5.04 / 3.61 |
+| MPSC-actor | 1.36 / 5.02 / 2.99 | 2.23 / 3.36 / 2.42 |
+| MPSC-warp | 2.37 / 5.24 / 4.52 | 1.66 / 2.04 / 2.00 |
+| MPSC-CTA | 3.32 / 5.32 / 5.40 | 1.82 / 1.96 / 1.98 |
+
+- **Same as SimX:**
+  - Aggregation helps SPSC by an order of magnitude.
+  - Under every MPSC topology, thread senders are best at 256 actors.
+  - Done markers are worst; global and per-CTA counters tie.
+- **Different from SimX:**
+  - The topology ranking is reversed: SimX goes actor < warp < CTA, NVIDIA goes warp ≈ CTA < actor.
+  - The cost of aggregation under MPSC is much smaller on NVIDIA. Warp sender under MPSC-actor costs 1.5x the thread sender on the H200 vs 3.7x in SimX.
+
+## 3. Why MPSC-warp beats MPSC-actor on NVIDIA (Nsight Compute, H200, hs m256, 4,096 actors, 1M messages)
+
+| Design | Time | Warp instr. | L2 requests | L2 atomic sectors | SIMT efficiency | Cycles / issued instr. |
+|---|---|---|---|---|---|---|
+| `o1s0e1` MPSC-actor | 2.11 ms | 16.8M | 29.8M | 1.56M | 0.52 | 30.9 |
+| `o2s0e1` MPSC-warp | 1.33 ms | 16.4M | 16.7M | 0.88M | 0.68 | 19.9 |
+| `o3s0e1` MPSC-CTA | 1.40 ms | 17.4M | 15.0M | 0.67M | 0.68 | 19.9 |
+| `o1s1e1` MPSC-actor, warp sender | 4.13 ms | 41.4M | 30.0M | 1.59M | 0.72 | 25.0 |
+| `o1s2e1` MPSC-actor, CTA sender | 2.91 ms | 25.7M | 28.4M | 1.57M | 0.58 | 27.6 |
+
+(SIMT efficiency = thread instructions / (32 x warp instructions).)
+
+**Measured:**
+- MPSC-warp executes the same number of warp instructions as MPSC-actor, but with 44% fewer L2 requests, 44% fewer L2 atomic sectors and higher SIMT efficiency.
+- Software warp aggregation under MPSC-actor (`o1s1e1`) executes 2.5x the instructions and does not reduce L2 atomics at all.
+
+**Interpretation (hypothesis):**
+- Under MPSC-warp, a warp polls 32 consecutive slots of one ring: one or two coalesced requests instead of 32 separate lines. A thread-sender warp whose lanes target the same warp queue also issues same-address atomics that the hardware combines.
+- Under MPSC-actor with 4K queues, lanes almost never share a queue, so the software aggregation finds groups of one and is pure overhead.
+- On Vortex (16-lane warps, small L2 at low latency, local-memory word pair for the warp claim) the polling cost is lower and the group bookkeeping costs more, so the ranking goes the other way.
+- Not tested yet: a 16-actor group on NVIDIA, which would separate the warp-width effect from the GPU effect.
+
+## 4. Scaling with actor count (H200)
+
+18 MPSC designs with counters (T0 and SPSC are N^2; see below). hs and ig use the default ring; rp uses 1,024-slot rings at every actor count (section 6). Pair ratios are geomeans over the 9 cells (8 at 131K: rp l4096 excluded for the group topologies).
+
+| Ratio | 256 | 1K | 4K | 16K | 32K | 131K |
+|---|---|---|---|---|---|---|
+| warp / thread sender, MPSC-actor | 1.45 | 1.43 | 1.39 | 1.30 | 1.22 | **0.95** |
+| CTA / thread sender, MPSC-actor | 1.05 | 1.08 | 1.08 | 1.05 | 1.03 | **0.94** |
+| warp / thread sender, MPSC-warp | 1.26 | 1.76 | 1.97 | 1.81 | 1.46 | 1.09 |
+| CTA / thread sender, MPSC-CTA | 1.09 | 1.10 | 1.10 | 1.10 | 1.07 | 1.02 |
+| MPSC-actor / MPSC-warp (thread) | 1.72 | 1.72 | 1.70 | 1.63 | 1.43 | 1.40 |
+| MPSC-CTA / MPSC-warp (thread) | 1.01 | 1.01 | 1.01 | 1.01 | 1.03 | 1.03 |
+| per-CTA / global counters, MPSC-actor | 1.00 | 1.00 | 1.00 | 0.99 | 0.97 | **0.93** |
+
+SimX for comparison (16 / 64 / 256 actors): warp/thread under MPSC-actor 2.14 / 3.71 / 3.65; CTA/thread 2.15 / 2.02 / 2.20; MPSC-actor/MPSC-warp 0.65 / 0.69 / 0.70. In SimX the aggregation penalty grows with actors; on the H200 it shrinks.
+
+**Best designs per scale** (geomean slowdown among the 18):
+
+| Actors | Top 4 | `o1s0e1` |
+|---|---|---|
+| 256 | `o2s0e2` 1.02, `o2s0e1` 1.02, `o3s0e1` 1.02, `o3s0e2` 1.03 | 1.75 |
+| 4K | `o2s0e2` 1.01, `o2s0e1` 1.01, `o3s0e1` 1.02, `o3s0e2` 1.02 | 1.72 |
+| 32K | `o2s0e2` 1.00, `o2s0e1` 1.04, `o3s0e2` 1.04, `o3s0e1` 1.07 | 1.48 |
+| 131K | `o2s0e2` 1.00, `o3s0e2` 1.03, `o2s2e2` 1.04, `o3s2e2` 1.05 | 1.50 |
+
+At 131K, CTA senders enter the top 4 for the first time (`o2s2e2`, `o3s2e2`), and per-CTA counters (e2) beat global counters for every topology.
+
+**The flip at 131K, per app (ratio to `o1s0e1`, sizes 16 / 256 / 4096):**
+
+| | hs | ig | rp |
 |---|---|---|---|
-| Topology | SPSC | 58.3 | 31.5 |
-| | MPSC-actor | **2.73** | 2.65 |
-| | MPSC-warp | 3.83 | **1.99** |
-| | MPSC-CTA | 4.57 | 2.26 |
-| Sender | thread | **4.00** | 3.18 |
-| | warp | 5.19 | 2.70 |
-| | CTA | 4.18 | **2.31** |
-| Termination | done markers | 9.33 | 5.41 |
-| | global counters | **3.13** | **2.01** |
-| | per-CTA counters | **3.13** | 2.02 |
+| `o1s1e1` warp sender | 0.98 / 1.11 / 1.12 | 0.95 / 0.92 / 0.91 | 0.90 / 0.84 / 0.83 |
+| `o1s2e1` CTA sender | 0.96 / 1.09 / 1.10 | 0.93 / 0.92 / 0.93 | 0.92 / 0.85 / 0.80 |
+| `o1s0e2` per-CTA counters | 0.73 / 0.98 / 1.00 | 0.87 / 0.98 / 1.00 | 0.89 / 0.99 / 1.00 |
 
-(These SimX numbers differ from the ones in `CLAUDE.md` because they cover only 29 designs, 3 apps and the 256-actor machine.)
+**What changes at 131K (Nsight Compute, hs m256 = 33.5M messages; 256-actor run in brackets):**
 
-The sender-axis averages are distorted by SPSC, which ran with thread senders only (31.5 / 58.3). Within each topology the ranking is the one below.
+| Design | Time | Warp instr. | L2 atomic requests | DRAM bytes | Cycles / issued instr. |
+|---|---|---|---|---|---|
+| `o1s0e1` thread | 6.84 ms | 671M | 51.0M | 2.55 GB [0.5 MB] | 80.4 [28.3] |
+| `o1s1e1` warp | 7.47 ms | 1,377M | 51.1M | 2.72 GB | 43.4 [21.5] |
+| `o1s2e1` CTA | 7.32 ms | 931M | 51.0M | 2.84 GB | 61.6 [25.7] |
+| `o2s0e1` MPSC-warp | 5.79 ms | 671M | 45.8M | 1.89 GB | 68.3 [17.6] |
 
-## 4. Sender x topology interaction (geomean over termination; thread / warp / CTA sender)
+**Measured:**
+- Aggregation does not reduce L2 atomics at 131K either.
+- The run moves to DRAM: each mailbox's rings are 131K x 32 slots x 16 B = 64 MB, above the H200's L2.
+- Cycles per issued instruction triple. The aggregating senders issue 1.4x to 2x the instructions in about the same time.
 
-| Topology | SimX | A100 |
-|---|---|---|
-| MPSC-actor | 1.36 / 5.02 / 2.99 | 2.26 / 3.44 / 2.40 |
-| MPSC-warp | 2.37 / 5.24 / 4.52 | 1.68 / 2.30 / 2.04 |
-| MPSC-CTA | 3.32 / 5.32 / 5.40 | 1.84 / 2.50 / 2.51 |
+**Hypothesis:**
+- At full scale the kernel is bound by memory latency, not issue. The extra instructions of aggregation are hidden, and for the request/reply apps fewer, larger publish rounds per warp help.
+- The SimX hypothesis was "tail-atomic contention grows with actors". The data do not support it as the mechanism, because random destinations spread over N queues make per-queue contention fall, not rise, with N.
+- To test: ncu on ig/rp at 131K (where the flip happens; hs above does not flip at m256), and a `clock64()` split of claim / publish / recv time.
 
-- **Same as SimX:** within every MPSC topology, thread senders are fastest; warp senders are the slowest under MPSC-actor; aggregating sends does not pay off at 256 actors.
-- **Different:** the penalty for aggregation is much smaller on the A100 (warp sender under MPSC-actor: 1.5x the thread sender's slowdown vs 3.7x in SimX). Under MPSC-actor, CTA senders are almost as fast as thread senders on the A100 (2.40 vs 2.26).
+**N^2 designs at scale (measured):**
+- Done markers (T0): geomean slowdown 6.9 (256 actors), 60.6 (4K), 357 (32K).
+- SPSC with CTA senders: 52.8 at 32K.
+- SPSC with thread senders was not run at 32K (N^2 = 1G queues).
+- At 32K, 4 SPSC-with-warp/CTA-sender designs and T0 at small inputs hit the 5 s timeout. These are expected costs, not hangs.
 
-## 5. Termination
+## 5. A100 vs H200 at 256 actors
 
-- **Same as SimX:** done markers (T0) are the worst termination method. Global and per-CTA counters tie on average.
-- **As in SimX, the T0 penalty shrinks as inputs grow,** since the N^2 markers are a fixed cost. `o1s0e0` vs best, small / mid / large: hs 13.5 / 2.7 / 1.6 (SimX 9.6 / 1.8 / 1.06); ig 10.5 / 2.7 / 2.0 (SimX 9.2 / 1.85 / 1.10).
-- **One difference:** for histogram under MPSC-actor, per-CTA counters beat global counters on the A100 (`o1s0e2` 1.39-1.55 vs `o1s0e1` 1.90-2.12). In SimX they are within 5%. This happens only for hs (ig and rp tie). Histogram is the only one of the three apps with a single mailbox and no replies.
+Same ranking. The A100 and H200 agree on the best designs (`o2s0e*`, `o3s0e*`) and on every axis ordering. At 256 actors the H200 is about 1.2x faster in absolute time (e.g. `o2s0e1` hs m4096: 22.0 ms A100, 18.0 ms H200). With 4 CTAs the machine is far from full, so the GPUs' size difference does not show. The A100 at larger scale was not measured (the allocation became unreachable).
 
-## 6. Per-cell detail (slowdown vs best in the cell, A100 / SimX)
+## 6. Deadlock of group topologies (MPSC-warp, MPSC-CTA) with random permutation
 
-| Cell | o1s0e1 | o1s0e2 | o2s0e1 | o3s0e1 | o1s1e1 | o1s2e1 | o2s1e1 | o3s2e1 | o1s0e0 | o0s0e1 |
-|---|---|---|---|---|---|---|---|---|---|---|
-| hs m16 | 1.90/1.00 | 1.39/1.05 | 1.00/1.49 | 1.08/1.86 | 2.94/3.25 | 1.76/1.82 | 1.39/3.05 | 2.34/2.60 | 13.5/9.56 | 55.8/87.7 |
-| hs m256 | 2.11/1.00 | 1.55/1.02 | 1.01/1.26 | 1.09/1.59 | 3.69/4.57 | 2.00/1.88 | 1.57/3.70 | 2.40/2.32 | 2.73/1.80 | 35.6/54.8 |
-| hs m4096 | 2.12/1.00 | 1.55/1.03 | 1.00/1.26 | 1.09/1.61 | 3.76/4.78 | 2.00/1.92 | 1.64/3.86 | 2.43/2.34 | 1.63/1.06 | 33.8/52.4 |
-| ig m16 | 1.76/1.00 | 1.74/1.00 | 1.01/1.72 | 1.00/1.98 | 2.18/3.27 | 1.70/2.42 | 1.21/3.57 | 1.45/3.17 | 10.5/9.20 | 47.4/93.2 |
-| ig m256 | 1.97/1.00 | 1.96/0.99 | 1.00/1.43 | 1.02/1.65 | 2.54/4.12 | 1.98/2.53 | 1.27/3.85 | 1.42/2.94 | 2.72/1.85 | 23.1/46.1 |
-| ig m4096 | 1.99/1.00 | 1.97/0.98 | 1.00/1.41 | 1.03/1.67 | 2.58/4.20 | 1.98/2.56 | 1.31/3.88 | 1.33/2.99 | 2.03/1.10 | 20.6/41.4 |
-| rp l16 | 1.79/1.00 | 1.79/0.99 | 1.00/1.39 | 1.01/1.60 | 2.02/2.55 | 1.75/2.26 | 1.21/2.82 | 2.21/2.74 | 8.18/6.26 | 37.1/96.5 |
-| rp l256 | 1.75/1.00 | 1.75/1.00 | 1.00/1.42 | 1.01/1.67 | 2.11/3.35 | 1.65/2.28 | 1.26/3.44 | 1.71/2.99 | 2.25/1.56 | 15.5/45.1 |
-| rp l4096 | 1.66/1.00 | 1.65/1.00 | 1.00/1.45 | 1.03/1.71 | 1.99/3.38 | 1.56/2.26 | 1.32/3.50 | 1.31/3.09 | 1.68/1.05 | 13.2/38.9 |
+| Case | Result |
+|---|---|
+| `o2s0e1` rp, 256 actors, l4096, ring 32 | PASS, 133 ms |
+| `o2s0e1` rp, 1,024 actors, l4096, ring 32 | hang (10 s timeout) |
+| `o2s0e1` rp, 4,096 actors, l256, ring 32 | PASS, 8.6 ms |
+| `o2s0e1` rp, 4,096 actors, l512, ring 32 | hang |
+| `o2s0e1` rp, 4,096 actors, l4096, ring 32 | hang (30 s timeout) |
+| `o2s0e1` rp, 4,096 actors, l4096, ring 128 | hang |
+| `o2s0e1` rp, 4,096 actors, l4096, ring 1024 | PASS, 143 ms (≈ 16.6x the l256 time, as expected) |
+| all 12 group designs (e1/e2), rp l4096, 32K actors, ring 1024 | PASS |
+| all 12 group designs (e1/e2), rp l4096, 131K actors, ring 1024 | hang |
 
-Large-input best times on the A100: hs m4096 21.9 ms, ig m4096 82.6 ms, rp l4096 153 ms (1M, 2M and about 2M+ messages respectively).
+- Every MPSC-actor design passes in all these cases. hs and ig (no handler that sends on the same path back) never hang.
+- Larger rings remove the hang, which points to a capacity cycle rather than a lost message or an ordering bug.
+- **Hypothesis about the cycle:**
+  1. A group takes a new batch from its ring only after every member has processed its share of the current batch.
+  2. A member is blocked while its handler's out-FIFO is full.
+  3. The FIFO drains only into other groups' rings, which can be full because those groups wait on their own blocked members.
+  4. In rp both mailboxes' handlers send (THROW -> REPLY -> THROW on rejection), so the wait can close a cycle.
+- At 256 actors or fewer (all of the SimX sweep) the rings never fill enough.
+- Times at 256 actors with ring 1024 are within 11% of ring 32 (same ranking), so the rp numbers in section 4 compare fairly.
+- **To do:** confirm on SimX at a larger machine, or with a debug counter of blocked members. This is a correctness limit of the group topologies worth stating in the paper.
 
-## 7. Interpretation (hypotheses, not yet tested)
+## 7. Caveats
 
-1. **Why MPSC-warp wins on NVIDIA (hypothesis).** Under MPSC-warp, a warp polls its queue with one slot per lane: 32 consecutive slots, one or two coalesced 128-byte requests. Under MPSC-actor, each of the 32 lanes polls its own queue: 32 separate cache lines per poll, and every empty poll is an L2 round trip (about 200+ cycles on the A100, because the loads skip the L1). Vortex's 16-lane warps and 1 MB L2 with low latency make the per-lane poll cheaper, so the extra group bookkeeping of MPSC-warp does not pay off there.
-   **Test:** Nsight Compute L2 sectors per request and `lts__t_requests` for `o1s0e1` vs `o2s0e1`; a `clock64()` split of recv vs handler time.
-2. **Why aggregation costs less on NVIDIA.** The warp claim uses `__shfl_sync` / `__ballot_sync` (register-to-register) instead of the leader's word pair in local memory on Vortex, so a claim round is cheaper. The warp-sender loop still serializes one round per distinct target queue, which is why it still loses at 256 actors.
-3. **The key question from CLAUDE.md is still open.** Does aggregation start to pay off with more actors, when tail-atomic contention grows? The 4096- and 32768-actor sweeps (`scripts/sweep_4096.sh`, `scripts/sweep.sh`) did not run: the A100 allocation became unreachable (srun: job namespace missing; ssh: no active job). The 256-actor data already show that the aggregation penalty is smaller on the A100.
+- 3 of 6 apps. PageRank push/pull and topological sort are not ported yet (they need `fgc_graph.h`).
+- The warp is 32 lanes on NVIDIA vs 16 in SimX's `x16` machines, so the warp groups are twice as wide.
+- Times are wall-clock ns, not cycles. The slowdowns are ratios, so they compare directly.
+- 2 to 3 reps per point. Spread is small (section 1), but a few short runs vary up to 40%.
+- The port changes Vortex's memory accesses where the hardware requires it: relaxed probes plus an acquire fence, release publishes, and shuffles for the warp claim. Some of the gap may come from these port choices, not from the GPU itself.
+- rp at 1K actors and above uses 1,024-slot rings for all designs; hs and ig use SimX's 32.
 
-## 8. Caveats
+## 8. Open questions for Mitul
 
-- One GPU type (A100 PCIe 40 GB) and one machine size. Only 2 repetitions. The H200 has only sanity numbers for `o1s0e1` (`PROGRESS.md` section 5).
-- 3 of 6 apps. The ported apps cover all three motifs: updates (hs), fetches (ig), continuations (rp).
-- The warp is 32 lanes here vs 16 in SimX, so MPSC-warp groups and warp-sender groups are twice as wide. Part of the MPSC-warp advantage may come from this, not from the GPU.
-- Time is wall-clock, not cycles. The slowdowns are ratios, so they compare directly.
-- The relaxed-probe and acquire-fence change in `fgc_actor.cuh` (uncommitted when this sweep ran) is the version these numbers come from.
+1. The group-topology deadlock (section 6): is this known? Does the runtime promise progress for request/reply chains with bounded rings?
+2. Does SimX show the polling-cost effect if its warps are 32 lanes (a `16c32t`-like machine)? That would separate the warp-width effect from the memory-system effect.
+3. Should the paper's "best design" claim be qualified by platform, given that NVIDIA prefers MPSC-warp/CTA?
 
-## 9. Next
+## 9. Reproduce
 
-1. 4096 and 32768 actors (A100 and H200): answers the key question.
-2. The missing SPSC designs at 256 actors.
-3. Nsight Compute on `o1s0e1` vs `o2s0e1` (hypothesis 1).
-4. Port ps, pl, ts.
-5. A 16-lane-group control: run MPSC-warp with 16-actor groups on NVIDIA to separate warp width from GPU effects.
+```bash
+module load cuda/12.6.1
+# build: see PROGRESS.md section 4 (36 binaries bin/fgc_oXsYeZ)
+scripts/sweep_gpu.sh results/h200_256.csv 4 3 10 '.'          # 256 actors, all designs
+scripts/sweep_gpu.sh results/h200_4096.csv 64 3 5 '^o[123]'     # 4K
+scripts/sweep_gpu.sh results/h200_32768.csv 512 2 5 '^(o[123]|o0s[12])'
+scripts/sweep_rpq.sh results/h200_rp_q1024_4096.csv 64 3 5 '^o[123]'   # rp with 1024-slot rings
+scripts/run_h200_scale.sh                                       # 1K, 16K, 131K
+python3 scripts/compare.py results/h200_256.csv                 # section 2
+python3 scripts/trend.py                                        # section 4
+python3 scripts/summary.py results/h200_32768.csv               # per-machine ranking with missing cells
+python3 scripts/scale.py results/a100_sweep.csv results/h200_256.csv  # SimX 16/64/256 side by side
+```
+
+Raw data: `results/a100_sweep.csv`, `results/h200_*.csv` (one line per repetition: gpu, design, app, machine, actors, size, rep, status, ns).
