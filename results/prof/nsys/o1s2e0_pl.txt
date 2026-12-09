@@ -1,0 +1,74 @@
+o1s2e0,pl,4x2x32,256,16,0,PASS,57057920
+Collecting data...
+Generating '/tmp/nsys-ypark449/nsys-report-1c3a.qdstrm'
+[1/8] [0%                          ] o1s2e0_pl.nsys-rep[1/8] [0%                          ] o1s2e0_pl.nsys-rep[1/8] [1%                          ] o1s2e0_pl.nsys-rep[1/8] [2%                          ] o1s2e0_pl.nsys-rep[1/8] [5%                          ] o1s2e0_pl.nsys-rep[1/8] [14%                         ] o1s2e0_pl.nsys-rep[1/8] [==19%                       ] o1s2e0_pl.nsys-rep[1/8] [==20%                       ] o1s2e0_pl.nsys-rep[1/8] [======34%                   ] o1s2e0_pl.nsys-rep[1/8] [=========44%                ] o1s2e0_pl.nsys-rep[1/8] [=============60%            ] o1s2e0_pl.nsys-rep[1/8] [=======================96%  ] o1s2e0_pl.nsys-rep[1/8] [========================98% ] o1s2e0_pl.nsys-rep[1/8] [========================100%] o1s2e0_pl.nsys-rep[1/8] [========================100%] o1s2e0_pl.nsys-rep
+[2/8] [0%                          ] o1s2e0_pl.sqlite[2/8] [1%                          ] o1s2e0_pl.sqlite[2/8] [2%                          ] o1s2e0_pl.sqlite[2/8] [3%                          ] o1s2e0_pl.sqlite[2/8] [4%                          ] o1s2e0_pl.sqlite[2/8] [5%                          ] o1s2e0_pl.sqlite[2/8] [6%                          ] o1s2e0_pl.sqlite[2/8] [7%                          ] o1s2e0_pl.sqlite[2/8] [8%                          ] o1s2e0_pl.sqlite[2/8] [9%                          ] o1s2e0_pl.sqlite[2/8] [10%                         ] o1s2e0_pl.sqlite[2/8] [11%                         ] o1s2e0_pl.sqlite[2/8] [12%                         ] o1s2e0_pl.sqlite[2/8] [13%                         ] o1s2e0_pl.sqlite[2/8] [14%                         ] o1s2e0_pl.sqlite[2/8] [=15%                        ] o1s2e0_pl.sqlite[2/8] [=16%                        ] o1s2e0_pl.sqlite[2/8] [=17%                        ] o1s2e0_pl.sqlite[2/8] [==18%                       ] o1s2e0_pl.sqlite[2/8] [==19%                       ] o1s2e0_pl.sqlite[2/8] [==20%                       ] o1s2e0_pl.sqlite[2/8] [==21%                       ] o1s2e0_pl.sqlite[2/8] [===22%                      ] o1s2e0_pl.sqlite[2/8] [===23%                      ] o1s2e0_pl.sqlite[2/8] [===24%                      ] o1s2e0_pl.sqlite[2/8] [====25%                     ] o1s2e0_pl.sqlite[2/8] [====26%                     ] o1s2e0_pl.sqlite[2/8] [====27%                     ] o1s2e0_pl.sqlite[2/8] [====28%                     ] o1s2e0_pl.sqlite[2/8] [=====29%                    ] o1s2e0_pl.sqlite[2/8] [=====30%                    ] o1s2e0_pl.sqlite[2/8] [=====31%                    ] o1s2e0_pl.sqlite[2/8] [=====32%                    ] o1s2e0_pl.sqlite[2/8] [======33%                   ] o1s2e0_pl.sqlite[2/8] [======34%                   ] o1s2e0_pl.sqlite[2/8] [======35%                   ] o1s2e0_pl.sqlite[2/8] [=======36%                  ] o1s2e0_pl.sqlite[2/8] [=======37%                  ] o1s2e0_pl.sqlite[2/8] [=======38%                  ] o1s2e0_pl.sqlite[2/8] [=======39%                  ] o1s2e0_pl.sqlite[2/8] [========40%                 ] o1s2e0_pl.sqlite[2/8] [========41%                 ] o1s2e0_pl.sqlite[2/8] [========42%                 ] o1s2e0_pl.sqlite[2/8] [=========43%                ] o1s2e0_pl.sqlite[2/8] [=========44%                ] o1s2e0_pl.sqlite[2/8] [=========45%                ] o1s2e0_pl.sqlite[2/8] [=========46%                ] o1s2e0_pl.sqlite[2/8] [==========47%               ] o1s2e0_pl.sqlite[2/8] [==========48%               ] o1s2e0_pl.sqlite[2/8] [==========49%               ] o1s2e0_pl.sqlite[2/8] [===========50%              ] o1s2e0_pl.sqlite[2/8] [===========51%              ] o1s2e0_pl.sqlite[2/8] [===========52%              ] o1s2e0_pl.sqlite[2/8] [===========53%              ] o1s2e0_pl.sqlite[2/8] [============54%             ] o1s2e0_pl.sqlite[2/8] [============55%             ] o1s2e0_pl.sqlite[2/8] [============56%             ] o1s2e0_pl.sqlite[2/8] [============57%             ] o1s2e0_pl.sqlite[2/8] [=============58%            ] o1s2e0_pl.sqlite[2/8] [=============59%            ] o1s2e0_pl.sqlite[2/8] [=============60%            ] o1s2e0_pl.sqlite[2/8] [==============61%           ] o1s2e0_pl.sqlite[2/8] [==============62%           ] o1s2e0_pl.sqlite[2/8] [==============63%           ] o1s2e0_pl.sqlite[2/8] [==============64%           ] o1s2e0_pl.sqlite[2/8] [===============65%          ] o1s2e0_pl.sqlite[2/8] [===============66%          ] o1s2e0_pl.sqlite[2/8] [===============67%          ] o1s2e0_pl.sqlite[2/8] [================68%         ] o1s2e0_pl.sqlite[2/8] [================69%         ] o1s2e0_pl.sqlite[2/8] [================70%         ] o1s2e0_pl.sqlite[2/8] [================71%         ] o1s2e0_pl.sqlite[2/8] [=================72%        ] o1s2e0_pl.sqlite[2/8] [=================73%        ] o1s2e0_pl.sqlite[2/8] [=================74%        ] o1s2e0_pl.sqlite[2/8] [==================75%       ] o1s2e0_pl.sqlite[2/8] [==================76%       ] o1s2e0_pl.sqlite[2/8] [==================77%       ] o1s2e0_pl.sqlite[2/8] [==================78%       ] o1s2e0_pl.sqlite[2/8] [===================79%      ] o1s2e0_pl.sqlite[2/8] [===================80%      ] o1s2e0_pl.sqlite[2/8] [===================81%      ] o1s2e0_pl.sqlite[2/8] [===================82%      ] o1s2e0_pl.sqlite[2/8] [====================83%     ] o1s2e0_pl.sqlite[2/8] [====================84%     ] o1s2e0_pl.sqlite[2/8] [====================85%     ] o1s2e0_pl.sqlite[2/8] [=====================86%    ] o1s2e0_pl.sqlite[2/8] [=====================87%    ] o1s2e0_pl.sqlite[2/8] [=====================88%    ] o1s2e0_pl.sqlite[2/8] [=====================89%    ] o1s2e0_pl.sqlite[2/8] [======================90%   ] o1s2e0_pl.sqlite[2/8] [======================91%   ] o1s2e0_pl.sqlite[2/8] [======================92%   ] o1s2e0_pl.sqlite[2/8] [=======================93%  ] o1s2e0_pl.sqlite[2/8] [=======================94%  ] o1s2e0_pl.sqlite[2/8] [=======================95%  ] o1s2e0_pl.sqlite[2/8] [=======================96%  ] o1s2e0_pl.sqlite[2/8] [========================97% ] o1s2e0_pl.sqlite[2/8] [========================98% ] o1s2e0_pl.sqlite[2/8] [========================99% ] o1s2e0_pl.sqlite[2/8] [========================100%] o1s2e0_pl.sqlite[2/8] [========================100%] o1s2e0_pl.sqlite
+SKIPPED: /net/netscratch/ypark449/01_git/actor_nvidia/results/prof/nsys/o1s2e0_pl.sqlite does not contain NV Tools Extension (NVTX) data.
+[3/8] Executing 'nvtx_sum' stats report
+[4/8] Executing 'osrt_sum' stats report
+
+ Time (%)  Total Time (ns)  Num Calls    Avg (ns)      Med (ns)    Min (ns)   Max (ns)   StdDev (ns)            Name         
+ --------  ---------------  ---------  ------------  ------------  --------  ----------  ------------  ----------------------
+     76.9      381,447,811         31  12,304,768.1  10,059,303.0     2,287  99,971,675  19,050,672.3  poll                  
+     22.1      109,509,486        512     213,885.7       7,685.5     1,018  20,213,135   1,027,153.3  ioctl                 
+      0.3        1,671,432         11     151,948.4      24,442.0    14,460     720,199     268,512.1  sem_timedwait         
+      0.3        1,286,336         29      44,356.4       5,618.0     2,828     885,415     162,703.7  mmap64                
+      0.1          373,525          3     124,508.3     120,624.0   112,743     140,158      14,114.2  pthread_create        
+      0.1          324,133         48       6,752.8       4,963.0     3,855      15,199       3,269.6  open64                
+      0.1          302,186         43       7,027.6       5,556.0     1,358      26,868       4,978.2  fopen                 
+      0.0          231,491         40       5,787.3       4,136.5     1,116      21,146       5,143.8  fclose                
+      0.0          200,194          1     200,194.0     200,194.0   200,194     200,194           0.0  pthread_cond_wait     
+      0.0          145,746         12      12,145.5       9,277.5     1,927      32,205      10,471.4  fgets                 
+      0.0          110,641         10      11,064.1       7,374.0     2,572      43,652      12,588.8  mmap                  
+      0.0           38,382          6       6,397.0       7,534.0     1,831       8,539       2,589.0  open                  
+      0.0           25,931         10       2,593.1       2,712.5     1,512       3,944         733.8  read                  
+      0.0           25,031         12       2,085.9       2,068.0     1,097       3,152         763.3  write                 
+      0.0           22,828          3       7,609.3       7,067.0     1,684      14,077       6,214.3  socket                
+      0.0           20,444          4       5,111.0       5,099.0     3,097       7,149       2,314.8  pipe2                 
+      0.0           17,590          2       8,795.0       8,795.0     5,146      12,444       5,160.5  fread                 
+      0.0           16,877          6       2,812.8       2,545.5     1,301       5,101       1,497.9  close                 
+      0.0           14,717          2       7,358.5       7,358.5     2,014      12,703       7,558.3  connect               
+      0.0            6,189          1       6,189.0       6,189.0     6,189       6,189           0.0  fflush                
+      0.0            3,970          1       3,970.0       3,970.0     3,970       3,970           0.0  pthread_cond_broadcast
+      0.0            3,101          2       1,550.5       1,550.5     1,099       2,002         638.5  fwrite                
+      0.0            1,775          1       1,775.0       1,775.0     1,775       1,775           0.0  bind                  
+      0.0            1,050          1       1,050.0       1,050.0     1,050       1,050           0.0  fcntl                 
+
+[5/8] Executing 'cuda_api_sum' stats report
+
+ Time (%)  Total Time (ns)  Num Calls    Avg (ns)      Med (ns)    Min (ns)   Max (ns)    StdDev (ns)            Name         
+ --------  ---------------  ---------  ------------  ------------  --------  -----------  ------------  ----------------------
+     67.9      121,567,611         16   7,597,975.7       1,907.5     1,244  121,531,642  30,382,311.0  cudaMalloc            
+     31.9       57,060,331          2  28,530,165.5  28,530,165.5     6,608   57,053,723  40,338,401.9  cudaDeviceSynchronize 
+      0.1          139,772          8      17,471.5      18,115.5     9,841       27,061       6,735.5  cudaMemcpy            
+      0.1          134,047         16       8,377.9       1,985.5     1,413       97,649      23,856.5  cudaFree              
+      0.0           65,551         12       5,462.6       3,173.0     2,221       25,814       6,612.0  cudaMemset            
+      0.0           28,112          1      28,112.0      28,112.0    28,112       28,112           0.0  cudaLaunchKernel      
+      0.0            1,819          1       1,819.0       1,819.0     1,819        1,819           0.0  cuModuleGetLoadingMode
+      0.0            1,112          1       1,112.0       1,112.0     1,112        1,112           0.0  cuKernelGetName       
+
+[6/8] Executing 'cuda_gpu_kern_sum' stats report
+
+ Time (%)  Total Time (ns)  Instances    Avg (ns)      Med (ns)     Min (ns)    Max (ns)   StdDev (ns)                                                  Name                                                
+ --------  ---------------  ---------  ------------  ------------  ----------  ----------  -----------  ----------------------------------------------------------------------------------------------------
+    100.0       57,060,150          1  57,060,150.0  57,060,150.0  57,060,150  57,060,150          0.0  k_pl(const Launch *, const unsigned int *, const unsigned int *, float *, float *, unsigned int, un…
+
+[7/8] Executing 'cuda_gpu_mem_time_sum' stats report
+
+ Time (%)  Total Time (ns)  Count  Avg (ns)  Med (ns)  Min (ns)  Max (ns)  StdDev (ns)           Operation          
+ --------  ---------------  -----  --------  --------  --------  --------  -----------  ----------------------------
+     44.3           22,912      5   4,582.4   3,584.0     1,184    11,520      4,002.8  [CUDA memcpy Host-to-Device]
+     42.3           21,888     12   1,824.0   1,648.0     1,216     2,848        562.6  [CUDA memset]               
+     13.4            6,912      3   2,304.0   2,464.0     1,728     2,720        515.0  [CUDA memcpy Device-to-Host]
+
+[8/8] Executing 'cuda_gpu_mem_size_sum' stats report
+
+ Total (MB)  Count  Avg (MB)  Med (MB)  Min (MB)  Max (MB)  StdDev (MB)           Operation          
+ ----------  -----  --------  --------  --------  --------  -----------  ----------------------------
+      0.807     12     0.067     0.001     0.000     0.197        0.096  [CUDA memset]               
+      0.311      5     0.062     0.033     0.000     0.229        0.094  [CUDA memcpy Host-to-Device]
+      0.016      3     0.005     0.000     0.000     0.016        0.009  [CUDA memcpy Device-to-Host]
+
+Generated:
+	/net/netscratch/ypark449/01_git/actor_nvidia/results/prof/nsys/o1s2e0_pl.nsys-rep
+	/net/netscratch/ypark449/01_git/actor_nvidia/results/prof/nsys/o1s2e0_pl.sqlite

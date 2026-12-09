@@ -2,9 +2,10 @@
 // gather (fgc_ig), random permutation (fgc_rp). One binary per design
 // (FGC_TOPO, FGC_SENDER, FGC_TERM compiled in, as on Vortex).
 //
-// Usage: fgc_apps <app hs|ig|rp> <ctas> <threads/cta> <size> <reps> <timeout_s> [ring_slots R K]
+// Usage: fgc_apps <app hs|ig|rp|ps|pl|ts> <ctas> <threads/cta> <size> <reps> <timeout_s> [ring_slots R K]
 //   hs, ig: size = M (messages per actor), L = 16 entries per actor (-l16)
 //   rp:     size = darts per actor (-l)
+//   ps, pl, ts: size = rows per actor (-l); nonzeros per row -z and iterations -i via env FGC_NZ (8; ts 4), FGC_ITERS (3)
 // One CSV line per repetition on stdout:
 //   design,app,machine,actors,size,rep,status,ns
 #include <cstdio>
@@ -13,8 +14,12 @@
 #include <string>
 #include <vector>
 #include <algorithm>
+#include <cmath>
+#include <numeric>
+#include <random>
 #include <cuda_runtime.h>
 #include "fgc_actor.cuh"
+#include "fgc_graph.h"
 
 #define CK(x) do { cudaError_t e_ = (x); if (e_ != cudaSuccess) { \
   fprintf(stderr, "CUDA %s:%d %s: %s\n", __FILE__, __LINE__, #x, cudaGetErrorString(e_)); std::exit(2); } } while (0)
@@ -120,6 +125,131 @@ struct RandPerm {
   }
 };
 
+// ---- PageRank push (fgc_ps) ---------------------------------------------------
+// Fixed-point ranks (rank * n * 2^16 in 32 bits): sums are exact in any order, so the
+// result matches the host bit for bit. The device uses explicit rounded float ops so
+// that nvcc cannot fuse the multiply-add (the host reference does not fuse either).
+#define PS_ONE     65536.0f
+#define PS_DAMPING 0.85f
+#define PL_DAMPING 0.85f
+constexpr float PS_BASE = (1.0f - PS_DAMPING) * PS_ONE;
+__host__ __device__ inline uint32_t ps_update(uint32_t acc) {
+#ifdef __CUDA_ARCH__
+  return (uint32_t)__fadd_rn(__fadd_rn(PS_BASE, __fmul_rn(PS_DAMPING, __uint2float_rn(acc))), 0.5f);
+#else
+  return (uint32_t)((1.0f - PS_DAMPING) * PS_ONE + PS_DAMPING * (float)acc + 0.5f);
+#endif
+}
+struct ps_pkt_t { uint32_t dst, contrib; };
+using RtPs = fgc::Actor<ps_pkt_t, 1>;
+struct PageRankPush {
+  __host__ __device__ static constexpr uint32_t sends_from(uint32_t) { return 0; }
+  uint32_t N, R;
+  const uint32_t* offsets;  // my rows' offsets start here
+  const uint32_t* cols;
+  const uint32_t* rank;     // my rows
+  uint32_t* acc;            // my rows
+  uint32_t y, k;
+  __device__ void main_step(RtPs& rt) {
+    while (y < R) {
+      uint32_t deg = offsets[y + 1] - offsets[y];
+      uint32_t contrib = deg ? rank[y] / deg : 0;  // an empty row sends nothing
+      while (k < offsets[y + 1]) {
+        uint32_t c = cols[k];
+        if (!rt.send(0, ps_pkt_t{c / N, contrib}, c % N)) return;
+        ++k;
+      }
+      ++y;
+    }
+    rt.done(0);
+  }
+  __device__ void process(RtPs&, uint32_t, ps_pkt_t pkt, uint32_t) { acc[pkt.dst] += pkt.contrib; }
+};
+
+// ---- PageRank pull (fgc_pl) ---------------------------------------------------
+struct pl_pkt_t { uint32_t src, dst; float rank; uint32_t deg; };
+using RtPl = fgc::Actor<pl_pkt_t, 2>;
+struct PageRankPull {
+  __host__ __device__ static constexpr uint32_t sends_from(uint32_t mb) { return mb == MB_REQUEST ? (1u << MB_RESPONSE) : 0; }
+  uint32_t N, R;
+  const uint32_t* offsets;
+  const uint32_t* cols;
+  const float* rank;
+  float* acc;
+  uint32_t y, k;
+  __device__ void main_step(RtPl& rt) {
+    while (y < R) {
+      while (k < offsets[y + 1]) {
+        uint32_t c = cols[k];
+        if (!rt.send(MB_REQUEST, pl_pkt_t{c / N, y, 0.0f, 0}, c % N)) return;
+        ++k;
+      }
+      ++y;
+    }
+    rt.done(MB_REQUEST);
+  }
+  __device__ void process(RtPl& rt, uint32_t mb, pl_pkt_t pkt, uint32_t from) {
+    if (mb == MB_REQUEST) {
+      pkt.rank = rank[pkt.src];
+      pkt.deg  = offsets[pkt.src + 1] - offsets[pkt.src];
+      rt.handler_send(MB_RESPONSE, pkt, from);
+    } else {
+      acc[pkt.dst] += pkt.rank / (float)pkt.deg;
+    }
+  }
+};
+
+// ---- topological sort (fgc_ts), actor configuration only ------------------------
+#define TS_MATCHED 0x80000000u
+struct ts_pkt_t { uint32_t row, col, level; };
+using RtTs = fgc::Actor<ts_pkt_t, 1>;
+struct TopoSort {
+  __host__ __device__ static constexpr uint32_t sends_from(uint32_t) { return 0; }
+  uint32_t N, R, me;
+  const uint32_t* toff;     // my columns' offsets start here
+  const uint32_t* trows;
+  uint32_t *rowcnt, *rowsum, *level, *match;  // my rows
+  uint32_t *rowq, *colq, *colql;
+  uint32_t rownext, rowlast, colnext, collast, colstart, colend, curr_col, col_level, handled;
+  __device__ void main_step(RtTs& rt) {
+    while (rownext < rowlast) {
+      uint32_t row = rowq[rownext];
+      uint32_t c   = rowsum[row];
+      if (!rt.send(0, ts_pkt_t{TS_MATCHED, c, level[row]}, c % N)) return;
+      match[row] = c;
+      ++handled;
+      ++rownext;
+    }
+    for (;;) {
+      if (colstart == colend) {
+        if (colnext == collast) break;
+        curr_col  = colq[colnext];
+        col_level = colql[colnext];
+        ++colnext;
+        colstart = toff[curr_col];
+        colend   = toff[curr_col + 1];
+      }
+      uint32_t r = trows[colstart];
+      if (!rt.send(0, ts_pkt_t{r / N, curr_col * N + me, col_level}, r % N)) return;
+      if (++colstart == colend) ++handled;
+    }
+    if (handled == 2 * R) rt.done(0);
+  }
+  __device__ void process(RtTs&, uint32_t, ts_pkt_t pkt, uint32_t) {
+    if (pkt.row & TS_MATCHED) {
+      colq[collast]  = pkt.col / N;
+      colql[collast] = pkt.level;
+      ++collast;
+    } else {
+      uint32_t row = pkt.row;
+      rowsum[row] -= pkt.col;
+      rowcnt[row] -= 1;
+      if (pkt.level >= level[row]) level[row] = pkt.level + 1;
+      if (rowcnt[row] == 1) rowq[rowlast++] = row;
+    }
+  }
+};
+
 // ---- kernels -----------------------------------------------------------------
 __device__ __forceinline__ void stamp(const Launch& L, int which) {
   if (threadIdx.x == 0) reinterpret_cast<uint64_t*>(L.time_addr)[2 * blockIdx.x + which] = fgc::gtimer();
@@ -166,6 +296,103 @@ __global__ void k_rp(const Launch* __restrict__ Lp, uint32_t* target, uint32_t R
   __threadfence();
   __syncthreads();
   stamp(L, 1);
+}
+
+__global__ void k_ps(const Launch* __restrict__ Lp, const uint32_t* offsets, const uint32_t* cols,
+                     uint32_t* rank, uint32_t* acc, uint32_t R, uint32_t iters) {
+  extern __shared__ __align__(16) uint8_t lmem[];
+  const Launch& L = *Lp;
+  uint32_t me = blockIdx.x * blockDim.x + threadIdx.x;
+  uint32_t N = L.rt.num_actors;
+  __syncthreads();
+  stamp(L, 0);
+  const uint32_t* my_off = offsets + (uint64_t)me * R;
+  uint32_t* my_rank = rank + (uint64_t)me * R;
+  uint32_t* my_acc  = acc + (uint64_t)me * R;
+  RtPs rt(&L.rt, me, lmem, L.watch);
+  for (uint32_t it = 0; it < iters; ++it) {
+    if (it != 0) rt.next_epoch();
+    PageRankPush app{N, R, my_off, cols, my_rank, my_acc, 0, my_off[0]};
+    rt.run(app);
+    if (rt.aborted()) break;
+    for (uint32_t y = 0; y < R; ++y) { my_rank[y] = ps_update(my_acc[y]); my_acc[y] = 0; }
+  }
+  __threadfence();
+  __syncthreads();
+  stamp(L, 1);
+}
+
+__global__ void k_pl(const Launch* __restrict__ Lp, const uint32_t* offsets, const uint32_t* cols,
+                     float* rank, float* acc, uint32_t R, uint32_t iters) {
+  extern __shared__ __align__(16) uint8_t lmem[];
+  const Launch& L = *Lp;
+  uint32_t me = blockIdx.x * blockDim.x + threadIdx.x;
+  uint32_t N = L.rt.num_actors;
+  const float base = (1.0f - PL_DAMPING) / (float)((uint64_t)N * R);
+  __syncthreads();
+  stamp(L, 0);
+  const uint32_t* my_off = offsets + (uint64_t)me * R;
+  float* my_rank = rank + (uint64_t)me * R;
+  float* my_acc  = acc + (uint64_t)me * R;
+  RtPl rt(&L.rt, me, lmem, L.watch);
+  for (uint32_t it = 0; it < iters; ++it) {
+    if (it != 0) rt.next_epoch();
+    PageRankPull app{N, R, my_off, cols, my_rank, my_acc, 0, my_off[0]};
+    rt.run(app);
+    if (rt.aborted()) break;
+    for (uint32_t y = 0; y < R; ++y) { my_rank[y] = base + PL_DAMPING * my_acc[y]; my_acc[y] = 0.0f; }
+  }
+  __threadfence();
+  __syncthreads();
+  stamp(L, 1);
+}
+
+__global__ void k_ts(const Launch* __restrict__ Lp, const uint32_t* toff, const uint32_t* trows, uint32_t* rowcnt,
+                     uint32_t* rowsum, uint32_t* level, uint32_t* match, uint32_t* work, uint32_t R) {
+  extern __shared__ __align__(16) uint8_t lmem[];
+  const Launch& L = *Lp;
+  uint32_t me = blockIdx.x * blockDim.x + threadIdx.x;
+  uint32_t N = L.rt.num_actors;
+  const uint64_t n = (uint64_t)N * R, mine = (uint64_t)me * R;
+  uint32_t* rowq = work + mine;
+  __syncthreads();
+  stamp(L, 0);
+  uint32_t rowlast = 0;
+  for (uint32_t y = 0; y < R; ++y) if (rowcnt[mine + y] == 1) rowq[rowlast++] = y;
+  RtTs rt(&L.rt, me, lmem, L.watch);
+  TopoSort app{N, R, me, toff + mine, trows, rowcnt + mine, rowsum + mine, level + mine, match + mine,
+               rowq, work + n + mine, work + 2 * n + mine, 0, rowlast, 0, 0, 0, 0, 0, 0, 0};
+  rt.run(app);
+  __threadfence();
+  __syncthreads();
+  stamp(L, 1);
+}
+
+// Bale's generate_toposort_input (as fgc_ts/main.cpp): upper triangular, full diagonal, rows and
+// columns randomly permuted. Returns each row's column ids.
+static std::vector<std::vector<uint32_t>> toposort_input(uint32_t n, double nz, uint64_t seed) {
+  double p = n > 1 ? 2.0 * nz / (n - 1) : 0.0;
+  if (p > 1.0) p = 1.0;
+  std::mt19937_64 rng(seed);
+  std::uniform_real_distribution<double> u(0.0, 1.0);
+  std::vector<uint32_t> rp(n), cp(n);
+  std::iota(rp.begin(), rp.end(), 0u);
+  std::iota(cp.begin(), cp.end(), 0u);
+  std::shuffle(rp.begin(), rp.end(), rng);
+  std::shuffle(cp.begin(), cp.end(), rng);
+  std::vector<std::vector<uint32_t>> m(n);
+  const double lq = p > 0.0 && p < 1.0 ? std::log(1.0 - p) : 0.0;
+  for (uint32_t i = 0; i < n; ++i) {
+    m[rp[i]].push_back(cp[i]);
+    if (p <= 0.0) continue;
+    int64_t j = i;
+    for (;;) {
+      j += 1 + (p >= 1.0 ? 0 : (int64_t)std::floor(std::log(1.0 - u(rng)) / lq));
+      if (j >= (int64_t)n) break;
+      m[rp[i]].push_back(cp[(uint32_t)j]);
+    }
+  }
+  return m;
 }
 
 // ---- host: buffers (mirrors fgc_host.h alloc_runtime) ----------------------------
@@ -247,6 +474,26 @@ static int run_one(std::string app, uint32_t ctas, uint32_t block, uint32_t size
   hL.watch.abort = abort_d;
   uint64_t app_a = 0, app_b = 0;  // app buffers
   const void* kfn = nullptr;
+  // graph apps (ps, pl, ts): device inputs live outside g_bufs; the ones a kernel modifies are re-uploaded each rep
+  std::vector<void*> inputs;
+  auto upload = [&](const void* h, size_t bytes) {
+    void* d = nullptr;
+    CK(cudaMalloc(&d, std::max<size_t>(bytes, 16)));
+    if (bytes) CK(cudaMemcpy(d, h, bytes, cudaMemcpyHostToDevice));
+    inputs.push_back(d);
+    return d;
+  };
+  const uint32_t iters = getenv("FGC_ITERS") ? atoi(getenv("FGC_ITERS")) : 3;
+  const double nz = getenv("FGC_NZ") ? atof(getenv("FGC_NZ")) : (app == "ts" ? 4.0 : 8.0);
+  const uint32_t gn = N * size;  // graph rows (graph apps: size = rows per actor)
+  uint32_t *d_off = nullptr, *d_cols = nullptr, *d_u32 = nullptr, *d_rowcnt = nullptr, *d_rowsum = nullptr;
+  float* d_f32 = nullptr;
+  uint64_t d_level = 0, d_match = 0;
+  fgc::Csr g;
+  std::vector<uint32_t> ref_u32, rank_u32, rowcnt_h, rowsum_h, ref_level, ref_match;
+  std::vector<float> rank_f32;
+  std::vector<double> ref_f64;
+  uint64_t nnz = 0;
   if (app == "hs") {
     app_a = dalloc((uint64_t)N * 16 * 4);
     alloc_runtime<uint32_t>(&hL.rt, ctas, block, 1, lgcap, R, K, 1);
@@ -259,7 +506,101 @@ static int run_one(std::string app, uint32_t ctas, uint32_t block, uint32_t size
     app_a = dalloc((uint64_t)N * 2 * size * 4, 0xFF);
     alloc_runtime<rp_pkt_t>(&hL.rt, ctas, block, 2, lgcap, R, K, 1);
     kfn = (const void*)k_rp;
+  } else if (app == "ps" || app == "pl") {
+    g = fgc::erdos_renyi(N, size, nz, 12345);
+    nnz = g.cols.size();
+    d_off  = (uint32_t*)upload(g.offsets.data(), g.offsets.size() * 4);
+    d_cols = (uint32_t*)upload(g.cols.data(), nnz * 4);
+    if (app == "ps") {
+      ref_u32.assign(gn, (uint32_t)PS_ONE);
+      std::vector<uint32_t> sum(gn);
+      for (uint32_t it = 0; it < iters; ++it) {
+        std::fill(sum.begin(), sum.end(), 0u);
+        for (uint32_t s = 0; s < gn; ++s) {
+          uint32_t deg = g.offsets[s + 1] - g.offsets[s];
+          for (uint32_t k = g.offsets[s]; k < g.offsets[s + 1]; ++k) sum[g.storage(g.cols[k])] += ref_u32[s] / deg;
+        }
+        for (uint32_t s = 0; s < gn; ++s) ref_u32[s] = ps_update(sum[s]);
+      }
+      rank_u32.assign(gn, (uint32_t)PS_ONE);
+      d_u32 = (uint32_t*)upload(rank_u32.data(), gn * 4);
+      app_a = dalloc((uint64_t)gn * 4);  // acc
+      alloc_runtime<ps_pkt_t>(&hL.rt, ctas, block, 1, lgcap, R, K, iters);
+      kfn = (const void*)k_ps;
+    } else {
+      ref_f64.assign(gn, 1.0 / gn);
+      std::vector<double> sum(gn);
+      for (uint32_t it = 0; it < iters; ++it) {
+        for (uint32_t s = 0; s < gn; ++s) {
+          double acc = 0.0;
+          for (uint32_t k = g.offsets[s]; k < g.offsets[s + 1]; ++k) {
+            uint32_t c = g.storage(g.cols[k]);
+            acc += ref_f64[c] / (double)(g.offsets[c + 1] - g.offsets[c]);
+          }
+          sum[s] = (1.0 - PL_DAMPING) / gn + PL_DAMPING * acc;
+        }
+        ref_f64.swap(sum);
+      }
+      rank_f32.assign(2 * (size_t)gn, 1.0f / gn);
+      d_f32 = (float*)upload(rank_f32.data(), rank_f32.size() * 4);
+      app_a = dalloc((uint64_t)gn * 4);  // acc
+      alloc_runtime<pl_pkt_t>(&hL.rt, ctas, block, 2, lgcap, R, K, iters);
+      kfn = (const void*)k_pl;
+    }
+  } else if (app == "ts") {
+    auto st = [&](uint32_t x) { return (x % N) * size + x / N; };
+    const auto m = toposort_input(gn, nz, 12345);
+    std::vector<std::vector<uint32_t>> colrows(gn);
+    rowcnt_h.assign(gn, 0); rowsum_h.assign(gn, 0);
+    for (uint32_t r = 0; r < gn; ++r) {
+      rowcnt_h[st(r)] = (uint32_t)m[r].size();
+      for (uint32_t c : m[r]) { rowsum_h[st(r)] += c; colrows[c].push_back(r); }
+    }
+    std::vector<uint32_t> toff((size_t)gn + 1, 0), trows;
+    for (uint32_t c = 0; c < gn; ++c) toff[st(c) + 1] = (uint32_t)colrows[c].size();
+    for (uint32_t i = 0; i < gn; ++i) toff[i + 1] += toff[i];
+    trows.resize(toff[gn]);
+    for (uint32_t c = 0; c < gn; ++c) std::copy(colrows[c].begin(), colrows[c].end(), trows.begin() + toff[st(c)]);
+    nnz = trows.size();
+    // sequential reference: matches and levels do not depend on the order ready rows are taken
+    ref_level.assign(gn, 0); ref_match.assign(gn, UINT32_MAX);
+    {
+      std::vector<uint32_t> cnt = rowcnt_h, sum = rowsum_h, ready;
+      for (uint32_t s = 0; s < gn; ++s) if (cnt[s] == 1) ready.push_back(s);
+      for (size_t i = 0; i < ready.size(); ++i) {
+        uint32_t s = ready[i], c = sum[s], lvl = ref_level[s];
+        ref_match[s] = c;
+        for (uint32_t r : colrows[c]) {
+          uint32_t rs = st(r);
+          sum[rs] -= c;
+          ref_level[rs] = std::max(ref_level[rs], lvl + 1);
+          if (--cnt[rs] == 1) ready.push_back(rs);
+        }
+      }
+    }
+    d_off      = (uint32_t*)upload(toff.data(), toff.size() * 4);
+    d_cols     = (uint32_t*)upload(trows.data(), nnz * 4);
+    d_rowcnt   = (uint32_t*)upload(rowcnt_h.data(), gn * 4);
+    d_rowsum   = (uint32_t*)upload(rowsum_h.data(), gn * 4);
+    d_level    = dalloc((uint64_t)gn * 4);
+    d_match    = dalloc((uint64_t)gn * 4);
+    app_a      = dalloc((uint64_t)gn * 3 * 4);  // row queue, column queue, column levels
+    alloc_runtime<ts_pkt_t>(&hL.rt, ctas, block, 1, lgcap, R, K, 1);
+    kfn = (const void*)k_ts;
   } else { fprintf(stderr, "unknown app\n"); return 1; }
+  auto cleanup = [&]() {
+    for (auto& b : g_bufs) CK(cudaFree(b.p));
+    g_bufs.clear();
+    for (void* d : inputs) CK(cudaFree(d));
+  };
+  auto reload = [&]() {  // inputs that the kernels modify
+    if (app == "ps") CK(cudaMemcpy(d_u32, rank_u32.data(), rank_u32.size() * 4, cudaMemcpyHostToDevice));
+    if (app == "pl") CK(cudaMemcpy(d_f32, rank_f32.data(), rank_f32.size() * 4, cudaMemcpyHostToDevice));
+    if (app == "ts") {
+      CK(cudaMemcpy(d_rowcnt, rowcnt_h.data(), rowcnt_h.size() * 4, cudaMemcpyHostToDevice));
+      CK(cudaMemcpy(d_rowsum, rowsum_h.data(), rowsum_h.size() * 4, cudaMemcpyHostToDevice));
+    }
+  };
   // ig's table is input, not reset to zero: allocate outside g_bufs
   uint32_t* table_d = nullptr;
   if (app == "ig") {
@@ -276,8 +617,7 @@ static int run_one(std::string app, uint32_t ctas, uint32_t block, uint32_t size
   CK(cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, dev));
   if ((uint64_t)occ * sms < ctas) {
     printf("%s,%s,%s,%u,%u,0,NOT_CORESIDENT,0\n", design_name(), app.c_str(), machine, N, size);
-    for (auto& b : g_bufs) CK(cudaFree(b.p));
-    g_bufs.clear();
+    cleanup();
     return 0;
   }
   Launch* L_d = nullptr;
@@ -287,12 +627,17 @@ static int run_one(std::string app, uint32_t ctas, uint32_t block, uint32_t size
   std::vector<uint64_t> h_time((size_t)ctas * 2);
   for (uint32_t rep = 0; rep < reps; ++rep) {
     reset_all();
+    reload();
     hL.watch.deadline = (uint64_t)(timeout_s * 1e9);
     CK(cudaMemcpy(L_d, &hL, sizeof(Launch), cudaMemcpyHostToDevice));
     CK(cudaDeviceSynchronize());
     if (app == "hs") k_hs<<<ctas, block, lmem>>>(L_d, (uint32_t*)app_a, lgL, size);
     else if (app == "ig") k_ig<<<ctas, block, lmem>>>(L_d, table_d, (uint32_t*)app_b, lgL, size);
-    else k_rp<<<ctas, block, lmem>>>(L_d, (uint32_t*)app_a, size);
+    else if (app == "rp") k_rp<<<ctas, block, lmem>>>(L_d, (uint32_t*)app_a, size);
+    else if (app == "ps") k_ps<<<ctas, block, lmem>>>(L_d, d_off, d_cols, d_u32, (uint32_t*)app_a, size, iters);
+    else if (app == "pl") k_pl<<<ctas, block, lmem>>>(L_d, d_off, d_cols, d_f32, (float*)app_a, size, iters);
+    else k_ts<<<ctas, block, lmem>>>(L_d, d_off, d_cols, d_rowcnt, d_rowsum, (uint32_t*)d_level, (uint32_t*)d_match,
+                                     (uint32_t*)app_a, size);
     CK(cudaGetLastError());
     CK(cudaDeviceSynchronize());
     uint32_t ab = 0;
@@ -314,6 +659,19 @@ static int run_one(std::string app, uint32_t ctas, uint32_t block, uint32_t size
         CK(cudaMemcpy(got.data(), (void*)app_b, got.size() * 4, cudaMemcpyDeviceToHost));
         for (uint32_t a = 0; a < N; ++a) for (uint32_t i = 0; i < size; ++i)
           errors += got[(uint64_t)a * size + i] != table_value(hash_key(a, i, N << lgL));
+      } else if (app == "ps") {
+        std::vector<uint32_t> got(gn);
+        CK(cudaMemcpy(got.data(), d_u32, gn * 4, cudaMemcpyDeviceToHost));
+        for (uint32_t s = 0; s < gn; ++s) errors += got[s] != ref_u32[s];
+      } else if (app == "pl") {
+        std::vector<float> got(gn);
+        CK(cudaMemcpy(got.data(), d_f32, gn * 4, cudaMemcpyDeviceToHost));
+        for (uint32_t s = 0; s < gn; ++s) errors += std::fabs(got[s] - ref_f64[s]) > 1e-3 * ref_f64[s] + 1e-9;
+      } else if (app == "ts") {
+        std::vector<uint32_t> lv(gn), mt(gn);
+        CK(cudaMemcpy(lv.data(), (void*)d_level, gn * 4, cudaMemcpyDeviceToHost));
+        CK(cudaMemcpy(mt.data(), (void*)d_match, gn * 4, cudaMemcpyDeviceToHost));
+        for (uint32_t s = 0; s < gn; ++s) errors += lv[s] != ref_level[s] || mt[s] != ref_match[s];
       } else {
         std::vector<uint32_t> got((uint64_t)N * 2 * size);
         CK(cudaMemcpy(got.data(), (void*)app_a, got.size() * 4, cudaMemcpyDeviceToHost));
@@ -333,8 +691,7 @@ static int run_one(std::string app, uint32_t ctas, uint32_t block, uint32_t size
     if (ab) timed_out = 1;
     if (ab || errors) break;
   }
-  for (auto& b : g_bufs) CK(cudaFree(b.p));
-  g_bufs.clear();
+  cleanup();
   if (table_d) CK(cudaFree(table_d));
   CK(cudaFree(L_d));
   return timed_out;

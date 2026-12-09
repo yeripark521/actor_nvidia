@@ -3,3 +3,7 @@ bin/
 *.ncu-rep
 __pycache__/
 *.log
+*.nsys-rep
+*.sqlite
+*.err
+results/*.out
