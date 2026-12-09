@@ -1,0 +1,9 @@
+job 252986: RUNNING frozone1
+frozone1.crnch.gatech.edu
+GPU 0: NVIDIA A100-PCIE-40GB (UUID: GPU-d482d341-2654-2048-385b-4dc2efb8277f)
+/dev/nvidia-uvm
+count=1 no error
+malloc: no error
+NVIDIA A100-PCIE-40GB sm_80 SMs=108 L2=40960KB
+smoke done
+    108 PASS
