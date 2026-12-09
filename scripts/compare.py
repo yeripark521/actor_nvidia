@@ -5,10 +5,12 @@
 import csv, sys, statistics, collections
 sys.path.insert(0, 'scripts')
 from agg import gm, load_simx, slowdowns, AX, level
-APP = {'hs': 'histogram', 'ig': 'index gather', 'rp': 'random permutation'}
+APP = {'hs': 'histogram', 'ig': 'index gather', 'rp': 'random permutation', 'ps': 'PageRank push', 'pl': 'PageRank pull', 'ts': 'topological sort'}
 SZ = {('hs', 16): 'm16', ('hs', 256): 'm256', ('hs', 4096): 'm4096',
       ('ig', 16): 'm16', ('ig', 256): 'm256', ('ig', 4096): 'm4096',
-      ('rp', 16): 'l16', ('rp', 256): 'l256', ('rp', 4096): 'l4096'}
+      ('rp', 16): 'l16', ('rp', 256): 'l256', ('rp', 4096): 'l4096',
+      ('ps', 4): 'l4', ('ps', 16): 'l16', ('ps', 64): 'l64', ('pl', 4): 'l4', ('pl', 16): 'l16', ('pl', 64): 'l64',
+      ('ts', 4): 'l4', ('ts', 16): 'l16', ('ts', 256): 'l256'}
 times = collections.defaultdict(list)
 for f in sys.argv[1:]:
     for r in csv.DictReader(l for l in open(f) if not l.startswith('SWEEP')):
