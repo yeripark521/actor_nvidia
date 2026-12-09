@@ -1,8 +1,8 @@
 # Compare NVIDIA slowdowns with SimX. Usage (from nvidia_ver/): python3 scripts/compare.py results/*.csv
 # Slowdown = median time / best design's median time in the same (gpu, machine, app, size).
-# Only groups where every compared design ran (PASS) are used, and SimX is restricted
+# Env APPS=hs,ig,rp restricts the apps (default: all six). Only groups where every compared design ran (PASS) are used, and SimX is restricted
 # to the same designs, apps and sizes, so the two sides average the same cells.
-import csv, sys, statistics, collections
+import csv, sys, statistics, collections, os
 sys.path.insert(0, 'scripts')
 from agg import gm, load_simx, slowdowns, AX, level
 APP = {'hs': 'histogram', 'ig': 'index gather', 'rp': 'random permutation', 'ps': 'PageRank push', 'pl': 'PageRank pull', 'ts': 'topological sort'}
@@ -14,7 +14,7 @@ SZ = {('hs', 16): 'm16', ('hs', 256): 'm256', ('hs', 4096): 'm4096',
 times = collections.defaultdict(list)
 for f in sys.argv[1:]:
     for r in csv.DictReader(l for l in open(f) if not l.startswith('SWEEP')):
-        if r['status'] == 'PASS':
+        if r['status'] == 'PASS' and r['app'] in os.environ.get('APPS', 'hs,ig,rp,ps,pl,ts').split(','):
             times[(r['gpu'], r['machine'], r['actors'], APP[r['app']], SZ[(r['app'], int(r['size']))], r['design'])].append(int(r['ns']))
 nv = [dict(machine=k[0] + '/' + k[1], actors=int(k[2]), app=k[3], size=k[4], design=k[5], t=statistics.median(v))
       for k, v in times.items()]

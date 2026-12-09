@@ -6,12 +6,16 @@ OUT=$1; CTAS=$2; REPS=$3; TO=$4; RE=$5; APPS=${6:-"hs ig rp ps pl ts"}
 cd "$(dirname "$0")/.."
 GPU=$(nvidia-smi --query-gpu=name --format=csv,noheader | head -1 | tr ' ' '_')
 [ -s "$OUT" ] || echo "gpu,design,app,machine,actors,size,rep,status,ns" > "$OUT"
-sizes_of() { case $1 in hs|ig|rp) echo 16,256,4096;; ps|pl) echo 4,16,64;; ts) echo 4,16,256;; esac; }
+# From 65536 actors on, graph apps use only the two smaller sizes (host-side graph generation for 8M+ rows takes minutes per run).
+sizes_of() {
+  local big=$((CTAS*64 >= 65536))
+  case $1 in hs|ig|rp) echo 16,256,4096;; ps|pl) [ $big = 1 ] && echo 4,16 || echo 4,16,64;; ts) [ $big = 1 ] && echo 4,16 || echo 4,16,256;; esac
+}
 for o in 1 2 3 0; do for s in 0 1 2; do for e in 1 2 0; do
   d=o${o}s${s}e${e}
   echo "$d" | grep -Eq "$RE" || continue
   for app in $APPS; do
-    EXTRA=""; [ "$app" = rp ] && [ $((CTAS*64)) -ge 1024 ] && EXTRA="1024 8 16"
+    EXTRA=""; [ "$app" = rp ] && { [ $((CTAS*64)) -ge 1024 ] || [ -n "$RP_RING" ]; } && EXTRA="${RP_RING:-1024} 8 16"
     ./bin/fgc_$d $app $CTAS 64 $(sizes_of $app) $REPS $TO $EXTRA | sed "s/^/$GPU,/" >> "$OUT"
   done
 done; done; done
