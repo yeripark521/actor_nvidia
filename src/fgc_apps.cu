@@ -662,7 +662,13 @@ static int run_one(std::string app, uint32_t ctas, uint32_t block, uint32_t size
       } else if (app == "ps") {
         std::vector<uint32_t> got(gn);
         CK(cudaMemcpy(got.data(), d_u32, gn * 4, cudaMemcpyDeviceToHost));
-        for (uint32_t s = 0; s < gn; ++s) errors += got[s] != ref_u32[s];
+        for (uint32_t s = 0; s < gn; ++s) {
+          errors += got[s] != ref_u32[s];
+          if (got[s] != ref_u32[s] && getenv("FGC_DEBUG") && errors <= 12)
+            fprintf(stderr, "ps mismatch row %u (owner %u local %u): got %u ref %u deg %u\n", s, s / size, s % size, got[s], ref_u32[s],
+                    g.offsets[s + 1] - g.offsets[s]);
+        }
+        if (errors && getenv("FGC_DEBUG")) fprintf(stderr, "ps: %llu of %u rows differ\n", (unsigned long long)errors, gn);
       } else if (app == "pl") {
         std::vector<float> got(gn);
         CK(cudaMemcpy(got.data(), d_f32, gn * 4, cudaMemcpyDeviceToHost));

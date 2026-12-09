@@ -1,0 +1,4 @@
+==PROF== Connected to process 1900386 (/net/netscratch/ypark449/01_git/actor_nvidia/bin/fgc_o1s2e1)
+o1s2e1,ig,2048x2x32,131072,256,0,NOT_CORESIDENT,0
+==PROF== Disconnected from process 1900386
+==WARNING== No kernels were profiled.
