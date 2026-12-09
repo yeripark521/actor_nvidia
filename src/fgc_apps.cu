@@ -137,7 +137,9 @@ __host__ __device__ inline uint32_t ps_update(uint32_t acc) {
 #ifdef __CUDA_ARCH__
   return (uint32_t)__fadd_rn(__fadd_rn(PS_BASE, __fmul_rn(PS_DAMPING, __uint2float_rn(acc))), 0.5f);
 #else
-  return (uint32_t)((1.0f - PS_DAMPING) * PS_ONE + PS_DAMPING * (float)acc + 0.5f);
+  volatile float t = PS_DAMPING * (float)acc;  // volatile: no FMA contraction (aarch64 hosts), same two roundings as the device
+  volatile float u = PS_BASE + t;
+  return (uint32_t)(u + 0.5f);
 #endif
 }
 struct ps_pkt_t { uint32_t dst, contrib; };
