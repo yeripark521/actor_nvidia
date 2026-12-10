@@ -4,6 +4,8 @@ Last update: 2026-12-08 (evening). Goal and background: see `CLAUDE.md`. **Resul
 
 > Update: the H200 sweeps (256 to 131,072 actors, all 36 designs at 256), the A100 256-actor sweep, the rp ring-1024 reruns and Nsight Compute runs are done; analysis and findings are in `REPORT.md`. Sections 1, 5 and 6 below are the earlier plan and are kept for history. Next steps: `REPORT.md` sections 7 and 8, plus porting ps / pl / ts.
 
+> **Update 2026-12-09:** all 6 apps (hs, ig, rp, ps, pl, ts) are ported and run on A100 (256 to 131K actors), GH200 (256 / 4K / 32K; new apps also 1K / 16K / 131K) and, earlier, H200 (3 apps). Nsight Compute / Systems are done (256 actors: 36 designs x 6 apps; 4K and 131K: 5 key designs). Analysis and findings: `REPORT.md` (rewritten). Scripts: `run_full.sh`, `sweep6.sh`, `profile_all.sh`, `profile_scale.sh`, `job_h200*.sbatch`, `trend6.py`, `ncu_*.py`. Remaining: GH200 hs/ig/rp at 1K / 16K / 131K, A100 at 131K for the designs that do not fit, `clock64()` step split, push (no Git credentials on the cluster).
+
 ## 1. Status at a glance
 
 | Item | Status |
