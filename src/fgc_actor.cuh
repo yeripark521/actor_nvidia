@@ -232,6 +232,10 @@ public:
 #endif
 #ifdef FGC_STEPS
     st_enter(ST_LOOP);
+#ifdef FGC_CNT
+    st_acc_[0] = cnt_msgs_;  // reported in the "loop" and "main" columns of the STEPS line
+    st_acc_[1] = cnt_iters_;
+#endif
     for (uint32_t i = 0; i < ST_COUNT; ++i) atomicAdd(&watch_.steps[i], (unsigned long long)st_acc_[i]);
 #endif
   }
@@ -464,6 +468,9 @@ private:
   __device__ bool receive(App& app, uint32_t mb, bool all_ended) {
     FGC_SCOPE(ST_RECV);
     if constexpr (kGroup) return group_receive(app, mb);
+#ifdef FGC_THR
+    return thr_receive(app, mb, !all_ended);  // every lane of the warp takes part in the votes
+#endif
     if (all_ended) return false;
     if (kTopo == FGC_TOPO_SPSC) return spsc_receive(app, mb);
     return owner_receive(app, mb);
@@ -487,6 +494,46 @@ private:
     }
     return k;
   }
+
+#ifdef FGC_THR
+  // experiment (MPSC-actor only): after the first message of a pass, the warp keeps draining only while at least FGC_THR
+  // of its lanes have another one. FGC_THR=1 is the normal loop with a vote added; 33 behaves like R=1.
+  template <typename App>
+  __device__ bool thr_receive(App& app, uint32_t mb, bool active) {
+    static_assert(kTopo == FGC_TOPO_MPSC_ACTOR, "FGC_THR is for MPSC-actor");
+    auto ring      = ring_of(mb, me_);
+    uint32_t& head = head_[mb + NMB * set_];
+    uint32_t lg = args(mb).lgcap, mask = (1u << lg) - 1;
+    uint32_t k = 0;
+    for (uint32_t it = 0;; ++it) {
+      auto slot    = ring + (uint64_t)(head & mask) * kStride;
+      uint32_t lap = (head >> lg) << 1;
+      uint64_t hdr = 0;
+      bool have = active && k < rt_->recv_batch && !blocked<App>(mb);
+      if (have) {
+        hdr  = ld_rlx64(slot);
+        have = (uint32_t)hdr == lap + 1;
+      }
+      uint32_t votes = __ballot_sync(kFull, have);
+      if (votes == 0 || (it > 0 && __popc(votes) < FGC_THR)) break;
+#ifdef FGC_CNT
+      ++cnt_iters_;
+      cnt_msgs_ += have;
+#endif
+      if (!have) {
+        active = false;
+        continue;
+      }
+      fence_acq();
+      T msg = l2_load(&slot->msg);
+      st_rel(&slot->seq, lap + 2);
+      ++head;
+      ++k;
+      deliver(app, mb, msg, (uint32_t)(hdr >> 32));
+    }
+    return k != 0;
+  }
+#endif
 
   template <typename App>
   __device__ bool owner_receive(App& app, uint32_t mb) {
@@ -644,6 +691,9 @@ private:
     __device__ StepScope(Actor& actor, uint32_t step) : a(actor), prev(actor.st_enter(step)) {}
     __device__ ~StepScope() { a.st_enter(prev); }
   };
+#ifdef FGC_CNT
+  long long cnt_msgs_ = 0, cnt_iters_ = 0;
+#endif
   long long st_last_;
   long long st_acc_[ST_COUNT];
   uint32_t st_cur_;
