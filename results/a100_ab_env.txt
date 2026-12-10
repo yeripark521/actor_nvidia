@@ -1,0 +1,3 @@
+name, persistence_mode, clocks.current.sm [MHz], clocks.max.sm [MHz]
+NVIDIA A100-PCIE-40GB, Enabled, 1080 MHz, 1410 MHz
+frozone2.crnch.gatech.edu

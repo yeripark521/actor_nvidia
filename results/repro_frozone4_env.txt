@@ -1,0 +1,3 @@
+frozone4.crnch.gatech.edu
+name, driver_version, persistence_mode
+NVIDIA A100-PCIE-40GB, 610.57.04, Enabled
