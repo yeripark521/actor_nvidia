@@ -16,6 +16,7 @@ for o in 1 2 3 0; do for s in 0 1 2; do for e in 1 2 0; do
   echo "$d" | grep -Eq "$RE" || continue
   for app in $APPS; do
     EXTRA=""; [ "$app" = rp ] && [ -n "$RP_RING" ] && EXTRA="$RP_RING 8 16"
+    [ -n "$RT" ] && EXTRA="$RT"   # "ring R K" for every app
     ./${BIN:-bin}/fgc_$d $app $CTAS 64 $(sizes_of $app) $REPS $TO $EXTRA | sed "s/^/$GPU,/" >> "$OUT"
   done
 done; done; done
