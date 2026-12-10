@@ -474,6 +474,10 @@ static int run_one(std::string app, uint32_t ctas, uint32_t block, uint32_t size
   uint32_t* abort_d = (uint32_t*)dalloc(4);
   hL.time_addr = time_d;
   hL.watch.abort = abort_d;
+#ifdef FGC_STEPS
+  uint64_t steps_d = dalloc(fgc::ST_COUNT * sizeof(uint64_t));
+  hL.watch.steps = (unsigned long long*)steps_d;
+#endif
   uint64_t app_a = 0, app_b = 0;  // app buffers
   const void* kfn = nullptr;
   // graph apps (ps, pl, ts): device inputs live outside g_bufs; the ones a kernel modifies are re-uploaded each rep
@@ -617,6 +621,12 @@ static int run_one(std::string app, uint32_t ctas, uint32_t block, uint32_t size
   int occ = 0, sms = 0, dev = 0;
   CK(cudaOccupancyMaxActiveBlocksPerMultiprocessor(&occ, kfn, block, lmem));
   CK(cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, dev));
+  if (getenv("FGC_OCC")) {
+    cudaFuncAttributes fa{};
+    CK(cudaFuncGetAttributes(&fa, kfn));
+    fprintf(stderr, "occ %s %s N=%u: regs/thread=%d static_smem=%zu dyn_smem=%u local=%zu -> %d CTAs/SM x %d SMs = %llu (need %u)\n",
+            design_name(), app.c_str(), N, fa.numRegs, fa.sharedSizeBytes, lmem, fa.localSizeBytes, occ, sms, (unsigned long long)occ * sms, ctas);
+  }
   if ((uint64_t)occ * sms < ctas) {
     printf("%s,%s,%s,%u,%u,0,NOT_CORESIDENT,0\n", design_name(), app.c_str(), machine, N, size);
     cleanup();
@@ -695,6 +705,15 @@ static int run_one(std::string app, uint32_t ctas, uint32_t block, uint32_t size
     }
     printf("%s,%s,%s,%u,%u,%u,%s,%llu\n", design_name(), app.c_str(), machine, N, size, rep,
            ab ? "TIMEOUT" : (errors ? "FAIL" : "PASS"), (unsigned long long)ns);
+#ifdef FGC_STEPS
+    if (!ab && !errors) {  // cycles per step, summed over all threads: loop,main,claim,publish,recv,handler,term,done
+      unsigned long long st_h[fgc::ST_COUNT];
+      CK(cudaMemcpy(st_h, (void*)steps_d, sizeof st_h, cudaMemcpyDeviceToHost));
+      printf("STEPS,%s,%s,%u,%u,%u", design_name(), app.c_str(), N, size, rep);
+      for (int i = 0; i < fgc::ST_COUNT; ++i) printf(",%llu", st_h[i]);
+      printf("\n");
+    }
+#endif
     fflush(stdout);
     if (ab) timed_out = 1;
     if (ab || errors) break;

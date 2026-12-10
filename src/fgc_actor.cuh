@@ -65,10 +65,24 @@ __device__ __forceinline__ T l2_load(const T* p) {
   return u.t;
 }
 
+// Optional per-step time split (compile with -DFGC_STEPS), mirroring the @step regions of the Vortex runtime (steps.csv). Each
+// thread charges clock64() cycles to exactly one step at a time (exclusive: a handler's time is not also receive time) and adds
+// its totals to a global array when run() returns. This is lane wall time, not SimX's per-warp-instruction attribution: a lane
+// that waits for other lanes of its warp is charged to the step it is waiting in.
+enum { ST_LOOP, ST_MAIN, ST_CLAIM, ST_PUBLISH, ST_RECV, ST_HANDLER, ST_TERM, ST_DONE, ST_COUNT };
+#ifdef FGC_STEPS
+#define FGC_SCOPE(step) StepScope step_scope_(*this, step)
+#else
+#define FGC_SCOPE(step) do {} while (0)
+#endif
+
 // Watchdog shared by all actors of a launch.
 struct Watch {
   uint32_t* abort;     // set to 1 once any actor saw the deadline pass
   uint64_t  deadline;  // timeout in ns, relative to the actor's start
+#ifdef FGC_STEPS
+  unsigned long long* steps;  // [ST_COUNT] cycles summed over all threads
+#endif
 };
 
 template <typename T, uint32_t NMB>
@@ -133,6 +147,7 @@ public:
 
   __device__ void done(uint32_t mb) {
     if (done_[mb]) return;
+    FGC_SCOPE(ST_DONE);
     done_[mb] = true;
     if (kTerm == FGC_TERM_T0) {
       mark_next_[mb] = 0;
@@ -161,6 +176,11 @@ public:
   template <typename App>
   __device__ void run(App& app) {
     uint32_t idle = 0;
+#ifdef FGC_STEPS
+    for (uint32_t i = 0; i < ST_COUNT; ++i) st_acc_[i] = 0;
+    st_cur_ = ST_LOOP;
+    st_last_ = clock64();
+#endif
     for (;;) {
       // watchdog, checked every 256 passes (warp-uniform: lanes pass together)
       if ((++polls_ & 255) == 0 && !aborted_) {
@@ -184,13 +204,14 @@ public:
         progress = flush<App>(mb) || progress;
         pending = pending || pend_[mb] || fifo_busy<App>(mb);
       }
-      if (!all_ended && !pending) app.main_step(*this);
+      if (!all_ended && !pending) { FGC_SCOPE(ST_MAIN); app.main_step(*this); }
       for (uint32_t mb = 0; mb < NMB; ++mb) progress = receive(app, mb, all_ended) || progress;
       if (all_ended) continue;
       if (progress) {
         idle = 0;
       } else if (++idle >= rt_->term_period) {
         idle = 0;
+        FGC_SCOPE(ST_TERM);
         for (uint32_t mb = 0; mb < NMB; ++mb) {
           if (!ended_[mb] && done_[mb] && !pend_[mb] && !fifo_busy<App>(mb) && ended(mb)) {
             ended_[mb] = true;
@@ -199,6 +220,10 @@ public:
         }
       }
     }
+#ifdef FGC_STEPS
+    st_enter(ST_LOOP);
+    for (uint32_t i = 0; i < ST_COUNT; ++i) atomicAdd(&watch_.steps[i], (unsigned long long)st_acc_[i]);
+#endif
   }
 
   __device__ uint32_t id() const { return me_; }
@@ -268,11 +293,13 @@ private:
     auto tail = reinterpret_cast<uint32_t*>(args(mb).tail);
     if (kSender == FGC_SENDER_THREAD) {
       if (pend_[mb] && !claimed_[mb]) {
+        FGC_SCOPE(ST_CLAIM);
         pq_[mb]      = queue_of(pdst_[mb]);
         pticket_[mb] = take(tail, pq_[mb], 1);
         claimed_[mb] = true;
       }
     } else {
+      FGC_SCOPE(ST_CLAIM);
       for (;;) {
         bool main = pend_[mb] && !claimed_[mb];
         bool want = main || (fifo && oc_[mb] < on_[mb]);
@@ -301,6 +328,7 @@ private:
   __device__ __noinline__ bool flush_fifo(uint32_t mb) {
     if (kSender == FGC_SENDER_THREAD) {
       auto tail = reinterpret_cast<uint32_t*>(args(mb).tail);
+      FGC_SCOPE(ST_CLAIM);
       while (oc_[mb] < on_[mb]) {
         uint32_t e = (ofront_[mb] + oc_[mb]) & (kOut - 1);
         oq_[mb][e]      = queue_of(odst_[mb][e]);
@@ -378,6 +406,7 @@ private:
   }
 
   __device__ bool write_slot(uint32_t mb, uint32_t q, uint32_t t, const T& msg, uint32_t dst, bool marker) {
+    FGC_SCOPE(ST_PUBLISH);
     uint32_t lg  = args(mb).lgcap;
     auto ring    = reinterpret_cast<Slot<T>*>(args(mb).slots) + ((uint64_t)q << lg);
     auto slot    = ring + (t & ((1u << lg) - 1));
@@ -405,11 +434,13 @@ private:
       return;
     }
     ++unpub_[mb];
+    FGC_SCOPE(ST_HANDLER);
     app.process(*this, mb, msg, from);
   }
 
   template <typename App>
   __device__ bool receive(App& app, uint32_t mb, bool all_ended) {
+    FGC_SCOPE(ST_RECV);
     if constexpr (kGroup) return group_receive(app, mb);
     if (all_ended) return false;
     if (kTopo == FGC_TOPO_SPSC) return spsc_receive(app, mb);
@@ -548,6 +579,25 @@ private:
     return ld_rlx(&term_[mb].recvd) == ld_rlx(&term_[mb].sent);
   }
 
+#ifdef FGC_STEPS
+  __device__ uint32_t st_enter(uint32_t step) {
+    long long now = clock64();
+    st_acc_[st_cur_] += now - st_last_;
+    st_last_ = now;
+    uint32_t prev = st_cur_;
+    st_cur_ = step;
+    return prev;
+  }
+  struct StepScope {
+    Actor& a;
+    uint32_t prev;
+    __device__ StepScope(Actor& actor, uint32_t step) : a(actor), prev(actor.st_enter(step)) {}
+    __device__ ~StepScope() { a.st_enter(prev); }
+  };
+  long long st_last_;
+  long long st_acc_[ST_COUNT];
+  uint32_t st_cur_;
+#endif
   const fgc_rt_args_t* rt_;
   uint32_t me_;
   uint8_t* lmem_;

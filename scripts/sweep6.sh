@@ -16,7 +16,7 @@ for o in 1 2 3 0; do for s in 0 1 2; do for e in 1 2 0; do
   echo "$d" | grep -Eq "$RE" || continue
   for app in $APPS; do
     EXTRA=""; [ "$app" = rp ] && { [ $((CTAS*64)) -ge 1024 ] || [ -n "$RP_RING" ]; } && EXTRA="${RP_RING:-1024} 8 16"
-    ./bin/fgc_$d $app $CTAS 64 $(sizes_of $app) $REPS $TO $EXTRA | sed "s/^/$GPU,/" >> "$OUT"
+    ./${BIN:-bin}/fgc_$d $app $CTAS 64 $(sizes_of $app) $REPS $TO $EXTRA | sed "s/^/$GPU,/" >> "$OUT"
   done
 done; done; done
 echo "$(date +%T) done ctas=$CTAS apps=$APPS re=$RE" >> "$OUT.log"

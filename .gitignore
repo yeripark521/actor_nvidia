@@ -1,4 +1,5 @@
 bin/
+bin_*/
 *.o
 *.ncu-rep
 __pycache__/
