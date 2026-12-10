@@ -1,10 +1,10 @@
 # Progress / handoff: NVIDIA port of the vortex-actor ISPASS sweep
 
-Last update: 2026-12-08 (evening). Goal and background: see `CLAUDE.md`. **Results: see `REPORT.md`.**
+Last update: 2026-12-08 (evening). Goal and background: see `CLAUDE.md`. **Results: see `261209_REPORT.md`.**
 
-> Update: the H200 sweeps (256 to 131,072 actors, all 36 designs at 256), the A100 256-actor sweep, the rp ring-1024 reruns and Nsight Compute runs are done; analysis and findings are in `REPORT.md`. Sections 1, 5 and 6 below are the earlier plan and are kept for history. Next steps: `REPORT.md` sections 7 and 8, plus porting ps / pl / ts.
+> Update: the H200 sweeps (256 to 131,072 actors, all 36 designs at 256), the A100 256-actor sweep, the rp ring-1024 reruns and Nsight Compute runs are done; analysis and findings are in `261209_REPORT.md`. Sections 1, 5 and 6 below are the earlier plan and are kept for history. Next steps: `261209_REPORT.md` sections 7 and 8, plus porting ps / pl / ts.
 
-> **Update 2026-12-09:** all 6 apps (hs, ig, rp, ps, pl, ts) are ported and run on A100 (256 to 131K actors), GH200 (256 / 4K / 32K; new apps also 1K / 16K / 131K) and, earlier, H200 (3 apps). Nsight Compute / Systems are done (256 actors: 36 designs x 6 apps; 4K and 131K: 5 key designs). Analysis and findings: `REPORT.md` (rewritten). Scripts: `run_full.sh`, `sweep6.sh`, `profile_all.sh`, `profile_scale.sh`, `job_h200*.sbatch`, `trend6.py`, `ncu_*.py`. Remaining: GH200 hs/ig/rp at 1K / 16K / 131K, A100 at 131K for the designs that do not fit, `clock64()` step split, push (no Git credentials on the cluster).
+> **Update 2026-12-09:** all 6 apps (hs, ig, rp, ps, pl, ts) are ported and run on A100 (256 to 131K actors), GH200 (256 / 4K / 32K; new apps also 1K / 16K / 131K) and, earlier, H200 (3 apps). Nsight Compute / Systems are done (256 actors: 36 designs x 6 apps; 4K and 131K: 5 key designs). Analysis and findings: `261209_REPORT.md` (rewritten). Scripts: `run_full.sh`, `sweep6.sh`, `profile_all.sh`, `profile_scale.sh`, `job_h200*.sbatch`, `trend6.py`, `ncu_*.py`. Remaining: GH200 hs/ig/rp at 1K / 16K / 131K, A100 at 131K for the designs that do not fit, `clock64()` step split, push (no Git credentials on the cluster).
 
 ## 1. Status at a glance
 
@@ -89,7 +89,7 @@ Run-to-run spread was under 1% in every case. hs at 32768 x 4096 is 134M message
    - All 36 designs at 256 and 4096. At 32768 skip `o0s0*` (SPSC thread sender needs N^2 = 1G queues); keep T0 with a 5 s timeout (N^2 = 1G markers).
    - Sizes as in section 2; 3 reps; report the median.
 4. Analysis script (to write, `scripts/`): slowdown = time / best design in the same (machine, app, size); geomean per axis (topology, sender, termination) and per actor count; same numbers from SimX `runs.csv` for the matching apps, side by side.
-5. Report (`REPORT.md`): ranking vs SimX (is `o1s0e1` / `o1s0e2` still best? is `o0s0e0` still worst?), axis averages, the sender x topology interaction, and above all whether warp/CTA send aggregation starts to pay off at 4096 / 32768 actors (the key question in `CLAUDE.md`).
+5. Report (`261209_REPORT.md`): ranking vs SimX (is `o1s0e1` / `o1s0e2` still best? is `o0s0e0` still worst?), axis averages, the sender x topology interaction, and above all whether warp/CTA send aggregation starts to pay off at 4096 / 32768 actors (the key question in `CLAUDE.md`).
 6. Then: port ps / pl / ts (needs `fgc_graph.h`), run on A100 too, Nsight Compute on a small subset (warp stalls, L2 atomics), `clock64()` step split (claim / publish / recv / handler / term) to mirror `steps.csv`.
 
 ## 7. Notes and caveats
