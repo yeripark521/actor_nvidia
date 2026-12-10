@@ -411,7 +411,7 @@ static uint32_t lg2(uint64_t x) { uint32_t l = 0; while ((1ull << l) < x) ++l; r
 
 template <typename T>
 static void alloc_runtime(fgc_rt_args_t* rt, uint32_t ctas, uint32_t block, uint32_t num_mb, uint32_t lgcap,
-                          uint32_t R, uint32_t K, uint32_t epochs) {
+                          uint32_t R, uint32_t K, uint32_t epochs, const uint32_t* mb_min_lgcap = nullptr) {
   const uint32_t N = ctas * block;
   const uint32_t warps = block / 32;
   memset(rt, 0, sizeof(*rt));
@@ -421,7 +421,13 @@ static void alloc_runtime(fgc_rt_args_t* rt, uint32_t ctas, uint32_t block, uint
   rt->lg_threads = 5;
   rt->lg_block = lg2(block);
   const uint32_t lg_prod  = FGC_SENDER == FGC_SENDER_WARP ? rt->lg_threads : FGC_SENDER == FGC_SENDER_CTA ? rt->lg_block : 0;
-  const uint32_t lg_group = FGC_TOPO == FGC_TOPO_MPSC_WARP ? rt->lg_threads : FGC_TOPO == FGC_TOPO_MPSC_CTA ? rt->lg_block : 0;
+  uint32_t lg_group = FGC_TOPO == FGC_TOPO_MPSC_WARP ? rt->lg_threads : FGC_TOPO == FGC_TOPO_MPSC_CTA ? rt->lg_block : 0;
+#ifdef FGC_EXP
+  if (FGC_TOPO == FGC_TOPO_MPSC_WARP && getenv("FGC_LG_GROUP")) {
+    lg_group = atoi(getenv("FGC_LG_GROUP"));
+    rt->pad2 = lg_group + 1;
+  }
+#endif
   const uint64_t queues   = FGC_TOPO == FGC_TOPO_SPSC ? (uint64_t)N * (N >> lg_prod) : (uint64_t)(N >> lg_group);
   const uint32_t lg_send  = FGC_TOPO == FGC_TOPO_SPSC ? lg2(N >> lg_prod) : 0;
   const uint32_t lg_queue = (lgcap > lg_send ? lgcap - lg_send : 0) + lg_group;
@@ -429,7 +435,8 @@ static void alloc_runtime(fgc_rt_args_t* rt, uint32_t ctas, uint32_t block, uint
   for (uint32_t set = 0; set < rt->ring_sets; ++set) {
     for (uint32_t mb = 0; mb < num_mb; ++mb) {
       auto& q = rt->mb[mb + num_mb * set];
-      q.lgcap = lg_queue;
+      // as fgc_host.h: a per-actor floor an app needs for deadlock freedom (a group's queue holds the group's)
+      q.lgcap = mb_min_lgcap ? std::max(lg_queue, mb_min_lgcap[mb] + lg_group) : lg_queue;
       q.slots = dalloc((queues << q.lgcap) * sizeof(Slot<T>));
       q.tail  = dalloc(queues * sizeof(uint32_t));
       q.heads = FGC_TOPO == FGC_TOPO_SPSC ? dalloc(queues * sizeof(uint32_t)) : 0;
@@ -444,7 +451,7 @@ static void alloc_runtime(fgc_rt_args_t* rt, uint32_t ctas, uint32_t block, uint
   rt->lm_term = off;
   if (FGC_TERM == FGC_TERM_T2) off += 2 * num_mb * 2 * sizeof(uint32_t);
   rt->lm_gbytes = 0;
-  if (lg_group != 0) {
+  if (lg_group != 0 || (FGC_TOPO == FGC_TOPO_MPSC_WARP)) {
     const uint32_t G = 1u << lg_group;
     const uint32_t S = std::min<uint32_t>(G, FGC_STAGE);
     rt->lm_gbytes = align8(4 * sizeof(uint32_t) + G * sizeof(uint32_t) + S * sizeof(Staged<T>));
@@ -452,7 +459,7 @@ static void alloc_runtime(fgc_rt_args_t* rt, uint32_t ctas, uint32_t block, uint
   for (uint32_t mb = 0; mb < num_mb; ++mb) {
     off = align8(off);
     rt->lm_stage[mb] = off;
-    if (lg_group != 0) off += (block >> lg_group) * rt->lm_gbytes;
+    if (lg_group != 0 || (FGC_TOPO == FGC_TOPO_MPSC_WARP)) off += (block >> lg_group) * rt->lm_gbytes;
   }
   rt->lmem_size = std::max<uint32_t>(align8(off), 16);
 }
@@ -477,6 +484,11 @@ static int run_one(std::string app, uint32_t ctas, uint32_t block, uint32_t size
 #ifdef FGC_STEPS
   uint64_t steps_d = dalloc(fgc::ST_COUNT * sizeof(uint64_t));
   hL.watch.steps = (unsigned long long*)steps_d;
+#endif
+#ifdef FGC_EXP
+  const size_t stuck_words = (size_t)N * FGC_MAX_MB * (12 + 2 * FGC_OUT);
+  uint32_t* stuck_d = (uint32_t*)dalloc(stuck_words * 4);
+  hL.watch.stuck = stuck_d;
 #endif
   uint64_t app_a = 0, app_b = 0;  // app buffers
   const void* kfn = nullptr;
@@ -510,7 +522,9 @@ static int run_one(std::string app, uint32_t ctas, uint32_t block, uint32_t size
     kfn = (const void*)k_ig;
   } else if (app == "rp") {
     app_a = dalloc((uint64_t)N * 2 * size * 4, 0xFF);
-    alloc_runtime<rp_pkt_t>(&hL.rt, ctas, block, 2, lgcap, R, K, 1);
+    // the REPLY ring holds every dart an actor can have in flight (fgc_rp/main.cpp)
+    const uint32_t min_lgcap[2] = {0, lg2(size)};
+    alloc_runtime<rp_pkt_t>(&hL.rt, ctas, block, 2, lgcap, R, K, 1, min_lgcap);
     kfn = (const void*)k_rp;
   } else if (app == "ps" || app == "pl") {
     g = fgc::erdos_renyi(N, size, nz, 12345);
@@ -712,6 +726,17 @@ static int run_one(std::string app, uint32_t ctas, uint32_t block, uint32_t size
       printf("STEPS,%s,%s,%u,%u,%u", design_name(), app.c_str(), N, size, rep);
       for (int i = 0; i < fgc::ST_COUNT; ++i) printf(",%llu", st_h[i]);
       printf("\n");
+    }
+#endif
+#ifdef FGC_EXP
+    if (ab && getenv("FGC_DUMP")) {  // header: actors, mailbox slots, record words, lg_group, ring capacity of mailbox 0 and 1
+      std::vector<uint32_t> s(stuck_words);
+      CK(cudaMemcpy(s.data(), stuck_d, stuck_words * 4, cudaMemcpyDeviceToHost));
+      const uint32_t lgg = getenv("FGC_LG_GROUP") && FGC_TOPO == FGC_TOPO_MPSC_WARP ? atoi(getenv("FGC_LG_GROUP"))
+                         : FGC_TOPO == FGC_TOPO_MPSC_WARP ? 5 : FGC_TOPO == FGC_TOPO_MPSC_CTA ? hL.rt.lg_block : 0;
+      const uint32_t hdr[6] = {N, FGC_MAX_MB, 12 + 2 * FGC_OUT, lgg, 1u << hL.rt.mb[0].lgcap, 1u << hL.rt.mb[1].lgcap};
+      FILE* f = fopen(getenv("FGC_DUMP"), "wb");
+      if (f) { fwrite(hdr, 4, 6, f); fwrite(s.data(), 4, s.size(), f); fclose(f); }
     }
 #endif
     fflush(stdout);

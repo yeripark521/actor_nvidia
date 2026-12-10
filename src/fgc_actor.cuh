@@ -83,6 +83,9 @@ struct Watch {
 #ifdef FGC_STEPS
   unsigned long long* steps;  // [ST_COUNT] cycles summed over all threads
 #endif
+#ifdef FGC_EXP
+  uint32_t* stuck;     // [actors * FGC_MAX_MB * kRec] state of every actor at a timeout
+#endif
 };
 
 template <typename T, uint32_t NMB>
@@ -109,6 +112,10 @@ public:
               : kSender == FGC_SENDER_CTA  ? rt->lg_block : 0;
     lg_group_ = kTopo == FGC_TOPO_MPSC_WARP ? rt->lg_threads
               : kTopo == FGC_TOPO_MPSC_CTA  ? rt->lg_block : 0;
+#ifdef FGC_EXP
+    // experiment: receiver-group size of the MPSC-warp code path (1..32 lanes), instead of the full warp
+    if (kTopo == FGC_TOPO_MPSC_WARP && rt->pad2) lg_group_ = rt->pad2 - 1;
+#endif
     nprod_    = rt->num_actors >> lg_prod_;
     aborted_  = false;
     polls_    = 0;
@@ -220,6 +227,9 @@ public:
         }
       }
     }
+#ifdef FGC_EXP
+    if (aborted_) dump_state<App>();
+#endif
 #ifdef FGC_STEPS
     st_enter(ST_LOOP);
     for (uint32_t i = 0; i < ST_COUNT; ++i) atomicAdd(&watch_.steps[i], (unsigned long long)st_acc_[i]);
@@ -270,10 +280,22 @@ private:
   __device__ uint32_t queue_of(uint32_t dst) const {
     switch (kTopo) {
       case FGC_TOPO_SPSC:      return dst * nprod_ + (me_ >> lg_prod_);
-      case FGC_TOPO_MPSC_WARP: return dst >> rt_->lg_threads;
+      case FGC_TOPO_MPSC_WARP: return dst >> lg_group_;
       case FGC_TOPO_MPSC_CTA:  return dst >> rt_->lg_block;
       default:                 return dst;
     }
+  }
+
+#ifdef FGC_ILV
+  static constexpr uint32_t kStride = kTopo == FGC_TOPO_MPSC_ACTOR ? 32 : 1;
+#else
+  static constexpr uint32_t kStride = 1;
+#endif
+  __device__ Slot<T>* ring_of(uint32_t mb, uint32_t q) const {
+    auto slots = reinterpret_cast<Slot<T>*>(args(mb).slots);
+    uint32_t lg = args(mb).lgcap;
+    if (kStride == 1) return slots + ((uint64_t)q << lg);
+    return slots + ((uint64_t)(q & ~31u) << lg) + (q & 31u);
   }
 
   __device__ uint32_t take(uint32_t* tail, uint32_t q, uint32_t n) const {
@@ -408,8 +430,8 @@ private:
   __device__ bool write_slot(uint32_t mb, uint32_t q, uint32_t t, const T& msg, uint32_t dst, bool marker) {
     FGC_SCOPE(ST_PUBLISH);
     uint32_t lg  = args(mb).lgcap;
-    auto ring    = reinterpret_cast<Slot<T>*>(args(mb).slots) + ((uint64_t)q << lg);
-    auto slot    = ring + (t & ((1u << lg) - 1));
+    auto ring    = ring_of(mb, q);
+    auto slot    = ring + (uint64_t)(t & ((1u << lg) - 1)) * kStride;
     uint32_t lap = (t >> lg) << 1;
     if (ld_rlx(&slot->seq) != lap) return false;
     fence_acq();
@@ -452,7 +474,7 @@ private:
     uint32_t lg   = args(mb).lgcap;
     uint32_t mask = (1u << lg) - 1;
     while (k < rt_->recv_batch && !blocked<App>(mb)) {
-      auto slot    = ring + (head & mask);
+      auto slot    = ring + (uint64_t)(head & mask) * kStride;
       uint32_t lap = (head >> lg) << 1;
       uint64_t hdr = ld_rlx64(slot);
       if ((uint32_t)hdr != lap + 1) break;
@@ -468,7 +490,7 @@ private:
 
   template <typename App>
   __device__ bool owner_receive(App& app, uint32_t mb) {
-    auto ring = reinterpret_cast<Slot<T>*>(args(mb).slots) + ((uint64_t)me_ << args(mb).lgcap);
+    auto ring = ring_of(mb, me_);
     uint32_t k = drain(app, mb, ring, head_[mb + NMB * set_], 0);
     return k != 0;
   }
@@ -496,7 +518,11 @@ private:
 
   __device__ void group_sync() const {
     if constexpr (kTopo == FGC_TOPO_MPSC_CTA) __syncthreads();
+#ifdef FGC_EXP
+    else __syncwarp(lg_group_ == 5 ? kFull : ((1u << (1u << lg_group_)) - 1) << (lane_ & ~((1u << lg_group_) - 1)));
+#else
     else __syncwarp();
+#endif
   }
 
   template <typename App>
@@ -579,6 +605,30 @@ private:
     return ld_rlx(&term_[mb].recvd) == ld_rlx(&term_[mb].sent);
   }
 
+#ifdef FGC_EXP
+  static constexpr uint32_t kRec = 12 + 2 * kOut;
+  // what each actor holds and waits for when the watchdog fires (read by scripts/waitfor.py)
+  template <typename App>
+  __device__ void dump_state() {
+    for (uint32_t mb = 0; mb < NMB; ++mb) {
+      uint32_t* r = watch_.stuck + ((uint64_t)me_ * FGC_MAX_MB + mb) * kRec;
+      uint32_t e = ofront_[mb], staged = 0, rem = 0;
+      if constexpr (kGroup) {
+        auto ctl = group_ctl(mb);
+        staged = ctl[4 + (local_ & ((1u << lg_group_) - 1))] != 0;
+        rem = ctl[1];
+      }
+      r[0] = on_[mb];  r[1] = oc_[mb];  r[2] = oc_[mb] ? oq_[mb][e] : 0;  r[3] = oc_[mb] ? oticket_[mb][e] : 0;
+      r[4] = pend_[mb] && claimed_[mb];  r[5] = pq_[mb];  r[6] = pticket_[mb];  r[7] = staged;
+      r[8] = head_[mb + NMB * set_];  r[9] = rem;  r[10] = blocked<App>(mb);  r[11] = NMB;
+      for (uint32_t i = 0; i < kOut; ++i) {  // every ticket the out-FIFO already holds, front first
+        uint32_t j = (ofront_[mb] + i) & (kOut - 1);
+        r[12 + 2 * i] = i < oc_[mb] ? oq_[mb][j] : 0xffffffffu;
+        r[13 + 2 * i] = i < oc_[mb] ? oticket_[mb][j] : 0;
+      }
+    }
+  }
+#endif
 #ifdef FGC_STEPS
   __device__ uint32_t st_enter(uint32_t step) {
     long long now = clock64();
