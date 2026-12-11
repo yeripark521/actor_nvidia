@@ -18,7 +18,9 @@ O=results/lanes; mkdir -p $O/raw
 cp -r lanes/src $O/src_tagged
 size_of() { case $1 in hs|ig|rp) echo 4096;; ts) echo 256;; *) echo 64;; esac; }
 for d in o1s0e1 o2s0e1 o3s0e1 o1s1e1 o1s2e1 o0s0e1 o0s1e1 o0s2e1 o2s1e1 o2s2e1 o3s1e1 o3s2e1 o1s0e0 o1s0e2; do
-  [ -f $O/raw/$d.sass ] || { $CUDABIN/cuobjdump -sass -lineinfo bin_lanes/fgc_$d > $O/raw/$d.sass 2>&1; }
+  if [ ! -f $O/raw/$d.gi.sass ]; then   # SASS with source line and inline stack, per instruction (offsets as in the Nsight source page)
+    T=$(mktemp -d); (cd $T && $CUDABIN/cuobjdump -xelf all $SLURM_SUBMIT_DIR/bin_lanes/fgc_$d > /dev/null 2>&1; $CUDABIN/nvdisasm -gi -c *.sm_80.cubin > $SLURM_SUBMIT_DIR/$O/raw/$d.gi.sass 2>&1); rm -rf $T
+  fi
   for a in hs ig rp ps pl ts bf pm tm; do
     R=$O/raw/${d}_$a
     $NCU --section SourceCounters --section InstructionStats -k regex:^k_ --launch-count 1 -f -o $R bin_lanes/fgc_$d $a 4 64 $(size_of $a) 1 30 > $R.run 2>&1

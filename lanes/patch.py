@@ -65,7 +65,7 @@ while True:
         depth += {'{': 1, '}': -1}.get(s[j], 0); j += 1
     body_end = j - 1
     tag = 'main' if m.group(1) == 'main_step' else 'handler'
-    out.append(s[i:m.end()] + f'\n    // @step {tag}' + s[m.end():body_end].rstrip('\n') + '\n    // @step end\n  }')
+    out.append(s[i:m.end()] + f'\n    // @step {tag}\n' + s[m.end():body_end].strip('\n') + '\n    // @step end\n  }')
     i = j
 open(p, 'w').write(''.join(out))
 print('patched')

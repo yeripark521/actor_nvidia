@@ -72,7 +72,8 @@ struct Histogram {
     // @step end
   }
   __device__ void process(RtHs&, uint32_t, uint32_t idx, uint32_t) {
-    // @step handler mine[idx] += 1; 
+    // @step handler
+ mine[idx] += 1; 
     // @step end
   }
 };
@@ -189,7 +190,8 @@ struct PageRankPush {
     // @step end
   }
   __device__ void process(RtPs&, uint32_t, ps_pkt_t pkt, uint32_t) {
-    // @step handler acc[pkt.dst] += pkt.contrib; 
+    // @step handler
+ acc[pkt.dst] += pkt.contrib; 
     // @step end
   }
 };
@@ -392,7 +394,8 @@ struct TransposeCount {
     // @step end
   }
   __device__ void process(RtTm&, uint32_t, tm_pkt_t pkt, uint32_t) {
-    // @step handler ++cnt[pkt.col]; 
+    // @step handler
+ ++cnt[pkt.col]; 
     // @step end
   }
 };
@@ -420,7 +423,8 @@ struct TransposePlace {
     // @step end
   }
   __device__ void process(RtTm&, uint32_t, tm_pkt_t pkt, uint32_t) {
-    // @step handler trows[toff[pkt.col] + wrk[pkt.col]++] = pkt.row; 
+    // @step handler
+ trows[toff[pkt.col] + wrk[pkt.col]++] = pkt.row; 
     // @step end
   }
 };
