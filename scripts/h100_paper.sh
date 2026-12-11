@@ -3,15 +3,17 @@
 #   srun --jobid=<id> --overlap bash scripts/h100_paper.sh
 # Resumable: each (stage, app) writes to a temp file, moves it into results/ when complete, commits it and the
 # regenerated tables (exp_report/h100_tables.md), and leaves a marker in results/.h100_done/. A rerun skips finished parts.
+# Parallel use: several runs in one multi-GPU allocation, one GPU each, disjoint STAGES/APPS, distinct TAG:
+#   CUDA_VISIBLE_DEVICES=1 TAG=1 STAGES=rsweep APPS="bf pm tm hs" srun --jobid=<id> --overlap bash scripts/h100_paper.sh
 # Stages: s256 (IV-A, 36 designs x 3 sizes x 3 reps) | gap (64 actors, CTA shapes, extra R, step split) |
 #         prof (Nsight Compute + Nsight Systems, 36 designs, 256 actors, mid input) | rsweep (R = 1..16, 256/4K/32K) |
 #         scale (bf/pm/tm appendix: 1K, 16K, 131K actors)
 cd "$(dirname "$0")/.."
 CUDA=/usr/local/cuda-13.4; export PATH=$CUDA/bin:$PATH
-P=h100; DONE=results/.h100_done; TMP=/tmp/h100_paper_$USER; mkdir -p $DONE $TMP
+P=h100; DONE=results/.h100_done; TMP=/tmp/h100_paper_${USER}_${TAG:-0}; mkdir -p $DONE $TMP
 STAGES=${STAGES:-"s256 gap prof rsweep scale"}
-APPS="bf pm tm hs ig rp ps pl ts"
-hostname; nvidia-smi --query-gpu=name,driver_version,mig.mode.current --format=csv,noheader
+APPS=${APPS:-"bf pm tm hs ig rp ps pl ts"}
+hostname; echo "CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES STAGES=$STAGES APPS=$APPS"; nvidia-smi --query-gpu=name,driver_version,mig.mode.current --format=csv,noheader
 GPU=$(nvidia-smi --query-gpu=name --format=csv,noheader | head -1 | tr ' ' '_')
 
 for b in bin_h100 bin_h100_steps; do
