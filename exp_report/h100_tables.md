@@ -173,7 +173,7 @@ Instrumented / plain wall time: geomean 1.08 (126 points).
 | App | designs | log-log R^2 (time under no profiler vs instructions) |
 |---|---|---|
 | hs | 36 | 0.93 |
-| ps | 0 | - |
+| ps | 36 | 0.94 |
 | tm | 36 | 0.96 |
 | ig | 36 | 0.94 |
 | pl | 0 | - |
