@@ -1,13 +1,13 @@
 ## Run status
 
-- 256 actors: PASS 972
+- 256 actors: PASS 1296
 - 64 actors: 
 
 ## IV-A Overview (256 actors, large inputs)
 
 | App | speedup of `o1s0e1` over baseline | median design | fastest design | `o1s0e1` / fastest | slowest design |
 |---|---|---|---|---|---|
-| hs | - | - | - | - | (0 designs finished, baseline missing) |
+| hs | 19.1x | 19.7x | `o2s0e2` | 1.73 | `o0s0e0` |
 | ps | - | - | - | - | (0 designs finished, baseline missing) |
 | tm | 16.9x | 17.3x | `o3s0e2` | 1.79 | `o0s0e0` |
 | ig | - | - | - | - | (0 designs finished, baseline missing) |
@@ -16,53 +16,53 @@
 | rp | - | - | - | - | (0 designs finished, baseline missing) |
 | ts | - | - | - | - | (0 designs finished, baseline missing) |
 | bf | 37.2x | 22.1x | `o2s0e1` | 1.41 | `o0s0e0` |
-| geomean | 20.1x | 18.1x | | 1.72 | |
+| geomean | 19.8x | 18.5x | | 1.73 | |
 
-All 9 (app, size) cells: baseline is the slowest in 9; `o1s0e1` is within 3.7% of the fastest in 0; its worst ratio is 2.06.
+All 12 (app, size) cells: baseline is the slowest in 12; `o1s0e1` is within 3.7% of the fastest in 0; its worst ratio is 2.06.
 
-Spearman rank correlation between apps (same size class): median 0.92, minimum 0.75.
+Spearman rank correlation between apps (same size class): median 0.92, minimum 0.69.
 
-Best 5 designs, geomean time vs `o1s0e1`: `o3s0e1` 0.60, `o3s0e2` 0.60, `o3s2e2` 0.64, `o2s0e1` 0.65, `o2s2e2` 0.65
+Best 5 designs, geomean time vs `o1s0e1`: `o3s0e1` 0.61, `o3s0e2` 0.61, `o2s0e1` 0.63, `o2s0e2` 0.63, `o3s2e2` 0.66
 
 ## IV-A/C One choice changed at a time (256 actors, large; time vs `o1s0e1`)
 
 | Change | SimX (paper) | A100 | apps |
 |---|---|---|---|
-| per-actor / thread / global (`o1s0e1`) | 1.00 | 1.00 | 3 |
-| SPSC queues | 43 | 12.91 | 3 |
-| per-warp queues | 1.30 | 0.65 | 3 |
-| per-CTA queues | 1.56 | 0.60 | 3 |
-| warp senders | 3.64 | 1.43 | 3 |
-| CTA senders | 2.00 | 1.03 | 3 |
-| done markers | 1.20 | 1.36 | 3 |
-| per-CTA counters | within 3% | 1.00 | 3 |
+| per-actor / thread / global (`o1s0e1`) | 1.00 | 1.00 | 4 |
+| SPSC queues | 43 | 14.06 | 4 |
+| per-warp queues | 1.30 | 0.63 | 4 |
+| per-CTA queues | 1.56 | 0.61 | 4 |
+| warp senders | 3.64 | 1.59 | 4 |
+| CTA senders | 2.00 | 1.08 | 4 |
+| done markers | 1.20 | 1.28 | 4 |
+| per-CTA counters | within 3% | 1.00 | 4 |
 
 ## IV-C Queue topology x sender (global counters, 256 actors, large; time vs `o1s0e1`)
 
 | Sender | SPSC | per-actor | per-warp | per-CTA |
 |---|---|---|---|---|
-| thread | 12.91 | 1.00 | 0.65 | 0.60 |
-| warp | 2.22 | 1.43 | 0.73 | 0.66 |
-| CTA | 1.49 | 1.03 | 0.65 | 0.65 |
+| thread | 14.06 | 1.00 | 0.63 | 0.61 |
+| warp | 2.42 | 1.59 | 0.76 | 0.69 |
+| CTA | 1.58 | 1.08 | 0.67 | 0.67 |
 
 ## IV-C Termination x topology (thread senders, large; time vs global counters of the same topology)
 
 | Termination | SPSC | per-actor | per-warp | per-CTA |
 |---|---|---|---|---|
-| done markers | 1.55 | 1.36 | 1.85 | 1.99 |
-| per-CTA counters | 1.00 | 1.00 | 1.01 | 1.00 |
+| done markers | 1.41 | 1.28 | 1.63 | 1.73 |
+| per-CTA counters | 1.00 | 1.00 | 1.00 | 1.00 |
 
 ## V-A Actors (large inputs): time vs `o1s0e1` at the same point
 
 | Option | 64 | 256 |
 |---|---|---|
 | per-actor / thread / global (`o1s0e1`) | - | 1.00 |
-| SPSC queues | - | 12.91 |
-| per-warp queues | - | 0.65 |
-| per-CTA queues | - | 0.60 |
-| warp senders | - | 1.43 |
-| CTA senders | - | 1.03 |
-| done markers | - | 1.36 |
+| SPSC queues | - | 14.06 |
+| per-warp queues | - | 0.63 |
+| per-CTA queues | - | 0.61 |
+| warp senders | - | 1.59 |
+| CTA senders | - | 1.08 |
+| done markers | - | 1.28 |
 | per-CTA counters | - | 1.00 |
 
 ## V-A Input size (256 actors): time vs `o1s0e1` at the same point
@@ -70,13 +70,13 @@ Best 5 designs, geomean time vs `o1s0e1`: `o3s0e1` 0.60, `o3s0e2` 0.60, `o3s2e2`
 | Option | small | mid | large |
 |---|---|---|---|
 | per-actor / thread / global (`o1s0e1`) | 1.00 | 1.00 | 1.00 |
-| SPSC queues | 18.38 | 14.61 | 12.91 |
-| per-warp queues | 0.68 | 0.66 | 0.65 |
-| per-CTA queues | 0.65 | 0.62 | 0.60 |
-| warp senders | 1.31 | 1.40 | 1.43 |
-| CTA senders | 1.07 | 1.04 | 1.03 |
-| done markers | 3.72 | 1.98 | 1.36 |
-| per-CTA counters | 0.99 | 1.00 | 1.00 |
+| SPSC queues | 21.06 | 15.54 | 14.06 |
+| per-warp queues | 0.67 | 0.64 | 0.63 |
+| per-CTA queues | 0.65 | 0.62 | 0.61 |
+| warp senders | 1.43 | 1.56 | 1.59 |
+| CTA senders | 1.10 | 1.09 | 1.08 |
+| done markers | 4.76 | 1.91 | 1.28 |
+| per-CTA counters | 1.00 | 1.00 | 1.00 |
 
 ## V-A Weak scaling of `o1s0e1` (large input per actor; time relative to 64 actors, geomean)
 
@@ -93,12 +93,12 @@ CTAs x threads. First four columns: 256 actors; last two: 64 actors.
 | | 8 x 32 | 4 x 64 (main) | 2 x 128 | 1 x 256 | 2 x 32 | 1 x 64 (main) |
 |---|---|---|---|---|---|---|
 | `o1s0e1` run time vs main shape | - | 1.00 | - | - | - | - |
-| SPSC queues (vs `o1s0e1`) | - | 12.91 | - | - | - | - |
-| per-warp queues (vs `o1s0e1`) | - | 0.65 | - | - | - | - |
-| per-CTA queues (vs `o1s0e1`) | - | 0.60 | - | - | - | - |
-| warp senders (vs `o1s0e1`) | - | 1.43 | - | - | - | - |
-| CTA senders (vs `o1s0e1`) | - | 1.03 | - | - | - | - |
-| done markers (vs `o1s0e1`) | - | 1.36 | - | - | - | - |
+| SPSC queues (vs `o1s0e1`) | - | 14.06 | - | - | - | - |
+| per-warp queues (vs `o1s0e1`) | - | 0.63 | - | - | - | - |
+| per-CTA queues (vs `o1s0e1`) | - | 0.61 | - | - | - | - |
+| warp senders (vs `o1s0e1`) | - | 1.59 | - | - | - | - |
+| CTA senders (vs `o1s0e1`) | - | 1.08 | - | - | - | - |
+| done markers (vs `o1s0e1`) | - | 1.28 | - | - | - | - |
 | per-CTA counters (vs `o1s0e1`) | - | 1.00 | - | - | - | - |
 
 ## VI-A Receive batch R (large inputs, geomean time vs R = 8 of the same design)
