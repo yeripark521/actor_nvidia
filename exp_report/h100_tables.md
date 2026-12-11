@@ -174,7 +174,7 @@ Instrumented / plain wall time: geomean 1.08 (126 points).
 |---|---|---|
 | hs | 0 | - |
 | ps | 0 | - |
-| tm | 0 | - |
+| tm | 36 | 0.96 |
 | ig | 0 | - |
 | pl | 0 | - |
 | pm | 36 | 0.95 |
