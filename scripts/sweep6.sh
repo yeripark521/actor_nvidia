@@ -9,7 +9,7 @@ GPU=$(nvidia-smi --query-gpu=name --format=csv,noheader | head -1 | tr ' ' '_')
 # From 65536 actors on, graph apps use only the two smaller sizes (host-side graph generation for 8M+ rows takes minutes per run).
 sizes_of() {
   local big=$((CTAS*64 >= 65536))
-  case $1 in hs|ig|rp) echo 16,256,4096;; ps|pl) [ $big = 1 ] && echo 4,16 || echo 4,16,64;; ts) [ $big = 1 ] && echo 4,16 || echo 4,16,256;; esac
+  case $1 in hs|ig|rp) echo 16,256,4096;; ps|pl|bf|pm|tm) [ $big = 1 ] && echo 4,16 || echo 4,16,64;; ts) [ $big = 1 ] && echo 4,16 || echo 4,16,256;; esac
 }
 for o in 1 2 3 0; do for s in 0 1 2; do for e in 1 2 0; do
   d=o${o}s${s}e${e}

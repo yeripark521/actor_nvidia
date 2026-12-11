@@ -1,11 +1,13 @@
 // NVIDIA port of the vortex-actor ISPASS apps: histogram (fgc_hs), index
-// gather (fgc_ig), random permutation (fgc_rp). One binary per design
+// gather (fgc_ig), random permutation (fgc_rp), PageRank push/pull (fgc_ps, fgc_pl),
+// topological sort (fgc_ts), BFS (fgc_bf), permute matrix (fgc_pm) and transpose
+// matrix (fgc_tm); the last three follow vortex-actor ab6de5998. One binary per design
 // (FGC_TOPO, FGC_SENDER, FGC_TERM compiled in, as on Vortex).
 //
-// Usage: fgc_apps <app hs|ig|rp|ps|pl|ts> <ctas> <threads/cta> <size> <reps> <timeout_s> [ring_slots R K]
+// Usage: fgc_apps <app hs|ig|rp|ps|pl|ts|bf|pm|tm> <ctas> <threads/cta> <size> <reps> <timeout_s> [ring_slots R K]
 //   hs, ig: size = M (messages per actor), L = 16 entries per actor (-l16)
 //   rp:     size = darts per actor (-l)
-//   ps, pl, ts: size = rows per actor (-l); nonzeros per row -z and iterations -i via env FGC_NZ (8; ts 4), FGC_ITERS (3)
+//   ps, pl, ts, bf, pm, tm: size = rows per actor (-l); nonzeros per row -z and iterations -i via env FGC_NZ (8; ts 4), FGC_ITERS (3)
 // One CSV line per repetition on stdout:
 //   design,app,machine,actors,size,rep,status,ns
 #include <cstdio>
@@ -252,6 +254,117 @@ struct TopoSort {
   }
 };
 
+// ---- breadth-first search (fgc_bf), actor configuration only ---------------------
+#define BF_UNVISITED 0xFFFFFFFFu
+struct bf_pkt_t { uint32_t vloc, vfrom; };
+using RtBf = fgc::Actor<bf_pkt_t, 1>;
+struct Bfs {
+  __host__ __device__ static constexpr uint32_t sends_from(uint32_t) { return 0; }
+  uint32_t N;
+  const uint32_t* offsets;  // my vertices' offsets start here
+  const uint32_t* cols;
+  uint32_t* pred;           // my vertices
+  uint32_t* visited;        // my bitmap
+  const uint32_t* q1;       // this level's frontier
+  uint32_t qc;
+  uint32_t* q2;             // the next frontier
+  uint32_t q2c, i, k;
+  __device__ void main_step(RtBf& rt) {
+    while (i < qc) {
+      uint32_t u = q1[i];
+      if (k == UINT32_MAX) k = offsets[u];
+      while (k < offsets[u + 1]) {
+        uint32_t c = cols[k];
+        if (!rt.send(0, bf_pkt_t{c / N, u}, c % N)) return;
+        ++k;
+      }
+      ++i;
+      k = UINT32_MAX;
+    }
+    rt.done(0);
+  }
+  __device__ void process(RtBf&, uint32_t, bf_pkt_t pkt, uint32_t from) {
+    uint32_t v = pkt.vloc, bit = 1u << (v & 31);
+    if ((visited[v >> 5] & bit) == 0) {
+      visited[v >> 5] |= bit;
+      q2[q2c++] = v;
+      pred[v] = pkt.vfrom * N + from;
+    }
+  }
+};
+
+// ---- permute matrix, column relabeling (fgc_pm) ----------------------------------
+struct pm_pkt_t { uint32_t idx, val; };
+using RtPm = fgc::Actor<pm_pkt_t, 2>;
+struct PermuteColumns {
+  __host__ __device__ static constexpr uint32_t sends_from(uint32_t mb) { return mb == MB_REQUEST ? (1u << MB_RESPONSE) : 0; }
+  uint32_t N, end, next;
+  uint32_t* cols;
+  const uint32_t* cperm;    // my columns' new ids
+  __device__ void main_step(RtPm& rt) {
+    while (next < end) {
+      uint32_t c = cols[next];
+      if (!rt.send(MB_REQUEST, pm_pkt_t{next, c / N}, c % N)) return;
+      ++next;
+    }
+    rt.done(MB_REQUEST);
+  }
+  __device__ void process(RtPm& rt, uint32_t mb, pm_pkt_t pkt, uint32_t from) {
+    if (mb == MB_REQUEST) {
+      pkt.val = cperm[pkt.val];
+      rt.handler_send(MB_RESPONSE, pkt, from);
+    } else {
+      cols[pkt.idx] = pkt.val;
+    }
+  }
+};
+
+// ---- transpose matrix (fgc_tm): one epoch to count, one to place ------------------
+struct tm_pkt_t { uint32_t row, col; };
+using RtTm = fgc::Actor<tm_pkt_t, 1>;
+struct TransposeCount {
+  __host__ __device__ static constexpr uint32_t sends_from(uint32_t) { return 0; }
+  uint32_t N, R;
+  const uint32_t* offsets;
+  const uint32_t* cols;
+  uint32_t* cnt;            // my columns
+  uint32_t y, k;
+  __device__ void main_step(RtTm& rt) {
+    while (y < R) {
+      while (k < offsets[y + 1]) {
+        uint32_t c = cols[k];
+        if (!rt.send(0, tm_pkt_t{0, c / N}, c % N)) return;
+        ++k;
+      }
+      ++y;
+    }
+    rt.done(0);
+  }
+  __device__ void process(RtTm&, uint32_t, tm_pkt_t pkt, uint32_t) { ++cnt[pkt.col]; }
+};
+struct TransposePlace {
+  __host__ __device__ static constexpr uint32_t sends_from(uint32_t) { return 0; }
+  uint32_t N, R, me;
+  const uint32_t* offsets;
+  const uint32_t* cols;
+  const uint32_t* toff;     // my columns' offsets in my slice
+  uint32_t* wrk;            // my columns
+  uint32_t* trows;          // my slice
+  uint32_t y, k;
+  __device__ void main_step(RtTm& rt) {
+    while (y < R) {
+      while (k < offsets[y + 1]) {
+        uint32_t c = cols[k];
+        if (!rt.send(0, tm_pkt_t{y * N + me, c / N}, c % N)) return;
+        ++k;
+      }
+      ++y;
+    }
+    rt.done(0);
+  }
+  __device__ void process(RtTm&, uint32_t, tm_pkt_t pkt, uint32_t) { trows[toff[pkt.col] + wrk[pkt.col]++] = pkt.row; }
+};
+
 // ---- kernels -----------------------------------------------------------------
 __device__ __forceinline__ void stamp(const Launch& L, int which) {
   if (threadIdx.x == 0) reinterpret_cast<uint64_t*>(L.time_addr)[2 * blockIdx.x + which] = fgc::gtimer();
@@ -365,6 +478,98 @@ __global__ void k_ts(const Launch* __restrict__ Lp, const uint32_t* toff, const 
   TopoSort app{N, R, me, toff + mine, trows, rowcnt + mine, rowsum + mine, level + mine, match + mine,
                rowq, work + n + mine, work + 2 * n + mine, 0, rowlast, 0, 0, 0, 0, 0, 0, 0};
   rt.run(app);
+  __threadfence();
+  __syncthreads();
+  stamp(L, 1);
+}
+
+// Global barrier over all CTAs (Vortex gbarrier): bar[step] counts the CTAs that arrived. Thread 0 spins and hands the
+// level's sum and the watchdog's abort flag to its CTA, so that every thread takes the same branch.
+__global__ void k_bf(const Launch* __restrict__ Lp, const uint32_t* offsets, const uint32_t* cols, uint32_t* pred,
+                     uint32_t* visited, uint32_t* queue, uint32_t* level, uint32_t* bar, uint32_t R, uint32_t max_levels) {
+  extern __shared__ __align__(16) uint8_t lmem[];
+  __shared__ uint32_t sh[2];
+  const Launch& L = *Lp;
+  uint32_t me = blockIdx.x * blockDim.x + threadIdx.x;
+  uint32_t N = L.rt.num_actors;
+  const uint64_t n = (uint64_t)N * R, mine = (uint64_t)me * R;
+  __syncthreads();
+  stamp(L, 0);
+  const uint32_t* my_off = offsets + mine;
+  uint32_t* my_pred = pred + mine;
+  uint32_t* my_vis  = visited + (uint64_t)me * ((R + 31) / 32);
+  uint32_t* q1 = queue + mine;
+  uint32_t* q2 = queue + n + mine;
+  uint32_t qc = 0;
+  const uint32_t root = 0;
+  if (root % N == me) {
+    uint32_t r = root / N;
+    my_pred[r] = root;
+    my_vis[r >> 5] |= 1u << (r & 31);
+    q1[0] = r;
+    qc = 1;
+  }
+  RtBf rt(&L.rt, me, lmem, L.watch);
+  for (uint32_t lvl = 0; lvl < max_levels; ++lvl) {
+    if (lvl != 0) rt.next_epoch();
+    Bfs app{N, my_off, cols, my_pred, my_vis, q1, qc, q2, 0, 0, UINT32_MAX};
+    rt.run(app);
+    if (app.q2c != 0) atomicAdd(&level[lvl], app.q2c);
+    __threadfence();
+    __syncthreads();
+    if (threadIdx.x == 0) {
+      atomicAdd(&bar[lvl], 1u);
+      while (fgc::ld_acq(&bar[lvl]) < gridDim.x && !fgc::ld_rlx(L.watch.abort)) {}
+      sh[0] = fgc::ld_rlx(&level[lvl]);
+      sh[1] = fgc::ld_rlx(L.watch.abort);
+    }
+    __syncthreads();
+    if (sh[0] == 0 || sh[1]) break;
+    uint32_t* t = q1;
+    q1 = q2;
+    q2 = t;
+    qc = app.q2c;
+  }
+  __threadfence();
+  __syncthreads();
+  stamp(L, 1);
+}
+
+__global__ void k_pm(const Launch* __restrict__ Lp, const uint32_t* offsets, uint32_t* cols, const uint32_t* cperm, uint32_t R) {
+  extern __shared__ __align__(16) uint8_t lmem[];
+  const Launch& L = *Lp;
+  uint32_t me = blockIdx.x * blockDim.x + threadIdx.x;
+  uint32_t N = L.rt.num_actors;
+  __syncthreads();
+  stamp(L, 0);
+  const uint32_t* my_off = offsets + (uint64_t)me * R;
+  RtPm rt(&L.rt, me, lmem, L.watch);
+  PermuteColumns app{N, my_off[R], my_off[0], cols, cperm + (uint64_t)me * R};
+  rt.run(app);
+  __threadfence();
+  __syncthreads();
+  stamp(L, 1);
+}
+
+__global__ void k_tm(const Launch* __restrict__ Lp, const uint32_t* offsets, const uint32_t* cols, uint32_t* cnt,
+                     uint32_t* toff, uint32_t* wrk, const uint32_t* tbase, uint32_t* trows, uint32_t R) {
+  extern __shared__ __align__(16) uint8_t lmem[];
+  const Launch& L = *Lp;
+  uint32_t me = blockIdx.x * blockDim.x + threadIdx.x;
+  uint32_t N = L.rt.num_actors;
+  __syncthreads();
+  stamp(L, 0);
+  const uint32_t* my_off = offsets + (uint64_t)me * R;
+  uint32_t* my_cnt  = cnt + (uint64_t)me * R;
+  uint32_t* my_toff = toff + (uint64_t)me * (R + 1);
+  RtTm rt(&L.rt, me, lmem, L.watch);
+  TransposeCount count{N, R, my_off, cols, my_cnt, 0, my_off[0]};
+  rt.run(count);
+  my_toff[0] = 0;
+  for (uint32_t y = 0; y < R; ++y) my_toff[y + 1] = my_toff[y] + my_cnt[y];
+  rt.next_epoch();
+  TransposePlace place{N, R, me, my_off, cols, my_toff, wrk + (uint64_t)me * R, trows + tbase[me], 0, my_off[0]};
+  rt.run(place);
   __threadfence();
   __syncthreads();
   stamp(L, 1);
@@ -512,6 +717,10 @@ static int run_one(std::string app, uint32_t ctas, uint32_t block, uint32_t size
   std::vector<float> rank_f32;
   std::vector<double> ref_f64;
   uint64_t nnz = 0;
+  uint32_t *d_tbase = nullptr;
+  uint64_t d_pred = 0, d_visited = 0, d_queue = 0, d_lvl = 0, d_bar = 0, d_cnt = 0, d_toff = 0, d_wrk = 0, d_trows = 0;
+  std::vector<uint32_t> cols_h, cperm_h, tbase_h;
+  std::vector<std::vector<uint32_t>> ref_cols;  // tm: each column's rows, by the column's storage index
   if (app == "hs") {
     app_a = dalloc((uint64_t)N * 16 * 4);
     alloc_runtime<uint32_t>(&hL.rt, ctas, block, 1, lgcap, R, K, 1);
@@ -607,6 +816,82 @@ static int run_one(std::string app, uint32_t ctas, uint32_t block, uint32_t size
     app_a      = dalloc((uint64_t)gn * 3 * 4);  // row queue, column queue, column levels
     alloc_runtime<ts_pkt_t>(&hL.rt, ctas, block, 1, lgcap, R, K, 1);
     kfn = (const void*)k_ts;
+  } else if (app == "bf") {
+    g = fgc::erdos_renyi(N, size, nz, 12345);
+    nnz = g.cols.size();
+    d_off  = (uint32_t*)upload(g.offsets.data(), g.offsets.size() * 4);
+    d_cols = (uint32_t*)upload(g.cols.data(), nnz * 4);
+    ref_level.assign(gn, UINT32_MAX);  // host levels, by global vertex id
+    std::vector<uint32_t> fifo{0};
+    ref_level[0] = 0;
+    for (size_t i = 0; i < fifo.size(); ++i) {
+      uint32_t u = fifo[i];
+      for (uint32_t k = g.offsets[g.storage(u)]; k < g.offsets[g.storage(u) + 1]; ++k) {
+        uint32_t c = g.cols[k];
+        if (ref_level[c] == UINT32_MAX) { ref_level[c] = ref_level[u] + 1; fifo.push_back(c); }
+      }
+    }
+    const uint32_t max_levels = gn + 1;
+    d_pred    = dalloc((uint64_t)gn * 4, 0xFF);
+    d_visited = dalloc((uint64_t)N * ((size + 31) / 32) * 4);
+    d_queue   = dalloc((uint64_t)gn * 2 * 4);
+    d_lvl     = dalloc((uint64_t)max_levels * 4);
+    d_bar     = dalloc((uint64_t)max_levels * 4);
+    alloc_runtime<bf_pkt_t>(&hL.rt, ctas, block, 1, lgcap, R, K, max_levels);
+    kfn = (const void*)k_bf;
+  } else if (app == "pm") {
+    // as fgc_pm/main.cpp: the matrix with its rows already permuted, columns still to be relabeled
+    const fgc::Csr a = fgc::erdos_renyi_directed(N, size, nz, 12345);
+    std::mt19937_64 rng(54321);
+    std::vector<uint32_t> rperm(gn), cperm(gn);
+    std::iota(rperm.begin(), rperm.end(), 0u);
+    std::iota(cperm.begin(), cperm.end(), 0u);
+    std::shuffle(rperm.begin(), rperm.end(), rng);
+    std::shuffle(cperm.begin(), cperm.end(), rng);
+    g = fgc::Csr{N, size, std::vector<uint32_t>((size_t)gn + 1, 0), {}};
+    std::vector<uint32_t> src(gn);
+    for (uint32_t r = 0; r < gn; ++r) {
+      uint32_t s = g.storage(rperm[r]);
+      src[s] = a.storage(r);
+      g.offsets[s + 1] = a.offsets[a.storage(r) + 1] - a.offsets[a.storage(r)];
+    }
+    for (uint32_t s = 0; s < gn; ++s) g.offsets[s + 1] += g.offsets[s];
+    g.cols.resize(g.offsets[gn]);
+    for (uint32_t s = 0; s < gn; ++s)
+      std::copy(a.cols.begin() + a.offsets[src[s]], a.cols.begin() + a.offsets[src[s] + 1], g.cols.begin() + g.offsets[s]);
+    nnz = g.cols.size();
+    cperm_h = cperm;
+    std::vector<uint32_t> cperm_st(gn);
+    for (uint32_t c = 0; c < gn; ++c) cperm_st[g.storage(c)] = cperm[c];
+    cols_h = g.cols;
+    d_off  = (uint32_t*)upload(g.offsets.data(), g.offsets.size() * 4);
+    d_cols = (uint32_t*)upload(g.cols.data(), nnz * 4);
+    d_u32  = (uint32_t*)upload(cperm_st.data(), gn * 4);
+    alloc_runtime<pm_pkt_t>(&hL.rt, ctas, block, 2, lgcap, R, K, 1);
+    kfn = (const void*)k_pm;
+  } else if (app == "tm") {
+    g = fgc::erdos_renyi_directed(N, size, nz, 12345);
+    nnz = g.cols.size();
+    ref_cols.assign(gn, {});
+    for (uint32_t s = 0; s < gn; ++s) {
+      uint32_t r = (s / size) + (s % size) * N;  // storage index -> global row
+      for (uint32_t k = g.offsets[s]; k < g.offsets[s + 1]; ++k) ref_cols[g.storage(g.cols[k])].push_back(r);
+    }
+    tbase_h.assign(N, 0);
+    for (uint32_t a = 0, sum = 0; a < N; ++a) {
+      tbase_h[a] = sum;
+      for (uint32_t i = 0; i < size; ++i) sum += (uint32_t)ref_cols[(uint64_t)a * size + i].size();
+    }
+    for (auto& v : ref_cols) std::sort(v.begin(), v.end());
+    d_off   = (uint32_t*)upload(g.offsets.data(), g.offsets.size() * 4);
+    d_cols  = (uint32_t*)upload(g.cols.data(), nnz * 4);
+    d_tbase = (uint32_t*)upload(tbase_h.data(), N * 4);
+    d_cnt   = dalloc((uint64_t)gn * 4);
+    d_toff  = dalloc((uint64_t)N * (size + 1) * 4);
+    d_wrk   = dalloc((uint64_t)gn * 4);
+    d_trows = dalloc(nnz * 4);
+    alloc_runtime<tm_pkt_t>(&hL.rt, ctas, block, 1, lgcap, R, K, 2);
+    kfn = (const void*)k_tm;
   } else { fprintf(stderr, "unknown app\n"); return 1; }
   auto cleanup = [&]() {
     for (auto& b : g_bufs) CK(cudaFree(b.p));
@@ -614,6 +899,7 @@ static int run_one(std::string app, uint32_t ctas, uint32_t block, uint32_t size
     for (void* d : inputs) CK(cudaFree(d));
   };
   auto reload = [&]() {  // inputs that the kernels modify
+    if (app == "pm") CK(cudaMemcpy(d_cols, cols_h.data(), cols_h.size() * 4, cudaMemcpyHostToDevice));
     if (app == "ps") CK(cudaMemcpy(d_u32, rank_u32.data(), rank_u32.size() * 4, cudaMemcpyHostToDevice));
     if (app == "pl") CK(cudaMemcpy(d_f32, rank_f32.data(), rank_f32.size() * 4, cudaMemcpyHostToDevice));
     if (app == "ts") {
@@ -662,6 +948,11 @@ static int run_one(std::string app, uint32_t ctas, uint32_t block, uint32_t size
     else if (app == "rp") k_rp<<<ctas, block, lmem>>>(L_d, (uint32_t*)app_a, size);
     else if (app == "ps") k_ps<<<ctas, block, lmem>>>(L_d, d_off, d_cols, d_u32, (uint32_t*)app_a, size, iters);
     else if (app == "pl") k_pl<<<ctas, block, lmem>>>(L_d, d_off, d_cols, d_f32, (float*)app_a, size, iters);
+    else if (app == "bf") k_bf<<<ctas, block, lmem>>>(L_d, d_off, d_cols, (uint32_t*)d_pred, (uint32_t*)d_visited,
+                                                     (uint32_t*)d_queue, (uint32_t*)d_lvl, (uint32_t*)d_bar, size, gn + 1);
+    else if (app == "pm") k_pm<<<ctas, block, lmem>>>(L_d, d_off, d_cols, d_u32, size);
+    else if (app == "tm") k_tm<<<ctas, block, lmem>>>(L_d, d_off, d_cols, (uint32_t*)d_cnt, (uint32_t*)d_toff, (uint32_t*)d_wrk,
+                                                     d_tbase, (uint32_t*)d_trows, size);
     else k_ts<<<ctas, block, lmem>>>(L_d, d_off, d_cols, d_rowcnt, d_rowsum, (uint32_t*)d_level, (uint32_t*)d_match,
                                      (uint32_t*)app_a, size);
     CK(cudaGetLastError());
@@ -704,7 +995,37 @@ static int run_one(std::string app, uint32_t ctas, uint32_t block, uint32_t size
         CK(cudaMemcpy(lv.data(), (void*)d_level, gn * 4, cudaMemcpyDeviceToHost));
         CK(cudaMemcpy(mt.data(), (void*)d_match, gn * 4, cudaMemcpyDeviceToHost));
         for (uint32_t s = 0; s < gn; ++s) errors += lv[s] != ref_level[s] || mt[s] != ref_match[s];
-      } else {
+      } else if (app == "bf") {
+        // every reached vertex's parent is a neighbor one level closer to the root; others have none
+        std::vector<uint32_t> pr(gn);
+        CK(cudaMemcpy(pr.data(), (void*)d_pred, gn * 4, cudaMemcpyDeviceToHost));
+        for (uint32_t v = 0; v < gn; ++v) {
+          uint32_t sv = g.storage(v), p = pr[sv];
+          bool ok;
+          if (ref_level[v] == UINT32_MAX) ok = p == BF_UNVISITED;
+          else if (v == 0) ok = p == 0;
+          else ok = p < gn && ref_level[p] + 1 == ref_level[v]
+                    && std::find(g.cols.begin() + g.offsets[sv], g.cols.begin() + g.offsets[sv + 1], p) != g.cols.begin() + g.offsets[sv + 1];
+          errors += !ok;
+        }
+      } else if (app == "pm") {
+        std::vector<uint32_t> got(nnz);
+        CK(cudaMemcpy(got.data(), d_cols, nnz * 4, cudaMemcpyDeviceToHost));
+        for (uint64_t k = 0; k < nnz; ++k) errors += got[k] != cperm_h[cols_h[k]];
+      } else if (app == "tm") {
+        std::vector<uint32_t> tr(nnz), to((uint64_t)N * (size + 1));
+        CK(cudaMemcpy(tr.data(), (void*)d_trows, nnz * 4, cudaMemcpyDeviceToHost));
+        CK(cudaMemcpy(to.data(), (void*)d_toff, to.size() * 4, cudaMemcpyDeviceToHost));
+        for (uint32_t s = 0; s < gn; ++s) {
+          uint32_t a = s / size, i = s % size;
+          const uint32_t* t = to.data() + (uint64_t)a * (size + 1);
+          std::vector<uint32_t> got;
+          if (t[i + 1] >= t[i] && tbase_h[a] + (uint64_t)t[i + 1] <= nnz)
+            got.assign(tr.begin() + tbase_h[a] + t[i], tr.begin() + tbase_h[a] + t[i + 1]);
+          std::sort(got.begin(), got.end());
+          errors += got != ref_cols[s];
+        }
+      } else if (app == "rp") {
         std::vector<uint32_t> got((uint64_t)N * 2 * size);
         CK(cudaMemcpy(got.data(), (void*)app_a, got.size() * 4, cudaMemcpyDeviceToHost));
         std::vector<uint8_t> seen((uint64_t)N * size, 0);
