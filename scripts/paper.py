@@ -92,8 +92,13 @@ def axis_table(t, size=None):
 print('## IV-A/C One choice changed at a time (256 actors, large; time vs `o1s0e1`)\n')
 paper = {'SPSC queues': '43', 'per-warp queues': '1.30', 'per-CTA queues': '1.56', 'warp senders': '3.64', 'CTA senders': '2.00', 'done markers': '1.20',
          'per-CTA counters': 'within 3%', 'per-actor / thread / global (`o1s0e1`)': '1.00'}
-print('| Change | SimX (paper) | A100 | apps |\n|---|---|---|---|')
-for n, (v, k) in axis_table(T256).items(): print(f'| {n} | {paper[n]} | {f(v)} | {k} |')
+if PREFIX == 'a100':
+    print('| Change | SimX (paper) | A100 | apps |\n|---|---|---|---|')
+    for n, (v, k) in axis_table(T256).items(): print(f'| {n} | {paper[n]} | {f(v)} | {k} |')
+else:  # side by side with the A100 run
+    A = axis_table(merge(apps_glob('a100_paper_{a}_256.csv'))[0])
+    print(f'| Change | SimX (paper) | A100 | {PREFIX.upper()} | apps |\n|---|---|---|---|---|')
+    for n, (v, k) in axis_table(T256).items(): print(f'| {n} | {paper[n]} | {f(A[n][0])} | {f(v)} | {k} |')
 print('\n## IV-C Queue topology x sender (global counters, 256 actors, large; time vs `o1s0e1`)\n')
 print('| Sender | ' + ' | '.join(Q) + ' |\n|---|---|---|---|---|')
 for s, n in enumerate(('thread', 'warp', 'CTA')):
