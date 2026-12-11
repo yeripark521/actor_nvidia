@@ -79,8 +79,9 @@ for si in range(3):
         for b in APPS[i + 1:]:
             c = [d for d in ALL36 if (a, SIZES[a][si], d) in T256 and (b, SIZES[b][si], d) in T256]
             ra = ranks({d: T256[(a, SIZES[a][si], d)] for d in c}); rb = ranks({d: T256[(b, SIZES[b][si], d)] for d in c})
-            n = len(c); rho.append(1 - 6 * sum((ra[d] - rb[d]) ** 2 for d in c) / (n * (n * n - 1)))
-print(f'Spearman rank correlation between apps (same size class): median {statistics.median(rho):.2f}, minimum {min(rho):.2f}.\n')
+            n = len(c)
+            if n > 2: rho.append(1 - 6 * sum((ra[d] - rb[d]) ** 2 for d in c) / (n * (n * n - 1)))
+if rho: print(f'Spearman rank correlation between apps (same size class): median {statistics.median(rho):.2f}, minimum {min(rho):.2f}.\n')
 print('Best 5 designs, geomean time vs `o1s0e1`: ' + ', '.join(f'`{d}` {rel(T256, d)[0]:.2f}' for d in sorted(ALL36, key=lambda d: rel(T256, d)[0])[:5]) + '\n')
 
 def axis_table(t, size=None):
@@ -155,7 +156,8 @@ print('\n**Each topology at its own best R** (thread senders, global counters; t
 print('| Actors | per-actor | per-warp | per-CTA |\n|---|---|---|---|')
 for n in (256, 4096, 32768):
     def best(a, d): return min(TR[(r, n)][(a, LARGE[a], d)] for r in (1, 2, 4, 8, 16) if (a, LARGE[a], d) in TR[(r, n)])
-    print(f'| {n} | ' + ' | '.join(f(gm(best(a, f"o{o}s0e1") / best(a, "o1s0e1") for a in APPS)) for o in (1, 2, 3)) + ' |')
+    have = [a for a in APPS if all((a, LARGE[a], 'o1s0e1') in TR[(r, n)] for r in (1, 2, 4, 8, 16))]
+    print(f'| {n} | ' + ' | '.join(f(gm(best(a, f"o{o}s0e1") / best(a, "o1s0e1") for a in have)) for o in (1, 2, 3)) + ' |')
 print('\n**R = 1 on per-actor queues with every sender and termination** (256 actors, large; time vs R = 8 of the same design)\n')
 print('| Sender | done markers | global | per-CTA |\n|---|---|---|---|')
 for s, n in enumerate(('thread', 'warp', 'CTA')):
