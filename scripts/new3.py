@@ -12,11 +12,17 @@ ALL36 = [f'o{o}s{s}e{e}' for o in range(4) for s in range(3) for e in range(3)]
 def gm(v): return math.exp(sum(map(math.log, v)) / len(v)) if v else float('nan')
 def fmt(x): return '-' if x != x else f'{x:.2f}'
 
+def files(prefix, a, r1):
+    if prefix == 'h100':  # H100 run (scripts/h100_paper.sh): 256 from the paper set, 4K/32K from the R sweep, scale files
+        if r1: return glob.glob(f'{R}/h100_Rsweep_{a}_R1_*.csv')
+        return [f'{R}/h100_paper_{a}_256.csv'] + glob.glob(f'{R}/h100_Rsweep_{a}_R8_*.csv') + glob.glob(f'{R}/h100_{a}_scale_*.csv')
+    return [f for f in glob.glob(f'{R}/{prefix}_{a}_*.csv') if ('_R1_' in f) == r1 and '_smoke' not in f]
+
 def load(prefix, r1):
     t, st = collections.defaultdict(list), collections.Counter()
     for a in APPS:
-        for f in glob.glob(f'{R}/{prefix}_{a}_*.csv'):
-            if ('_R1_' in f) != r1 or '_smoke' in f: continue
+        for f in files(prefix, a, r1):
+            if not os.path.exists(f): continue
             for x in csv.DictReader(open(f)):
                 st[(x['app'], x['status'])] += 1
                 if x['status'] == 'PASS':
@@ -38,7 +44,7 @@ def ratio(t, n, num, den, apps=APPS):
     v = [t[k] / t[(n, k[1], k[2], den)] for k in t if k[0] == n and k[3] == num and k[1] in apps and (n, k[1], k[2], den) in t]
     return gm(v), len(v)
 
-for prefix, gpu in (('a100', 'A100'), ('h200b', 'GH200')):
+for prefix, gpu in [(p, p.upper()) for p in os.environ.get('GPUS', '').split()] or (('a100', 'A100'), ('h200b', 'GH200')):
     t, st = load(prefix, False)
     t1, st1 = load(prefix, True)
     if not t: continue
