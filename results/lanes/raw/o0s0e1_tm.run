@@ -1,0 +1,7 @@
+==PROF== Connected to process 1918922 (/net/netscratch/ypark449/01_git/actor_nvidia/bin_lanes/fgc_o0s0e1)
+==PROF== Profiling "k_tm": 0%..
+==WARNING== Launching the workload is taking more time than expected. If this continues to hang, terminate the profile and re-try by profiling the range of all related launches using '--replay-mode range'. See https://docs.nvidia.com/nsight-compute/ProfilingGuide/index.html#replay for more details.
+..50%....100% - 5 passes
+o0s0e1,tm,4x2x32,256,64,0,PASS,642108416
+==PROF== Disconnected from process 1918922
+==PROF== Report: /net/netscratch/ypark449/01_git/actor_nvidia/results/lanes/raw/o0s0e1_tm.ncu-repz
