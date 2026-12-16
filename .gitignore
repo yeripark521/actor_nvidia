@@ -8,3 +8,6 @@ __pycache__/
 *.sqlite
 *.err
 results/*.out
+build/
+logs/*
+!logs/.gitkeep

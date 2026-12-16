@@ -1,10 +1,10 @@
 #!/bin/bash
 #SBATCH -p rg-nextgen-hpc --gres=gpu:a100:1 -c 8 --mem=32G -t 3:00:00
-#SBATCH -o results/repro_%x_%j.out
-# Reproduction of the A100 results of 261211_REPORT.md with the same binaries (bin_new3), on a different GPU or node.
+#SBATCH -o logs/repro_%x_%j.out
+# Reproduction of the A100 results of 261211_REPORT.md with the same binaries (build/new3), on a different GPU or node.
 #   sbatch -w <node> -J repro_<node> scripts/job_repro.sbatch      Output: results/a100_repro_<host>_*.csv
 cd $SLURM_SUBMIT_DIR
-export BIN=bin_new3; H=$(hostname -s)
+export BIN=build/new3; H=$(hostname -s)
 hostname; nvidia-smi --query-gpu=name,uuid,mig.mode.current --format=csv,noheader
 [ $(ls $BIN | wc -l) = 36 ] || { echo BUILD MISSING; exit 1; }
 # 1. 256 actors, all 36 designs, 9 apps, 3 reps

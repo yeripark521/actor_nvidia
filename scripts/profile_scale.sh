@@ -12,7 +12,7 @@ for d in o1s0e1 o2s0e1 o3s0e1 o1s1e1 o1s2e1; do for app in hs ig rp ps pl ts; do
   # rp with the group topologies hangs at 131K actors even with 1024-slot rings (see REPORT section 6)
   [ "$app" = rp ] && [ $((C*64)) -ge 131072 ] && [[ $d == o2* || $d == o3* ]] && continue
   EXTRA=""; [ "$app" = rp ] && EXTRA="1024 8 16"
-  timeout 900 $NCU --metrics $M --csv --page raw --launch-count 1 ./bin/fgc_$d $app $C 64 $(size_of $app) 1 30 $EXTRA > $OUT/${d}_${app}_${C}.csv 2> $OUT/${d}_${app}_${C}.err
+  timeout 900 $NCU --metrics $M --csv --page raw --launch-count 1 ./build/main/fgc_$d $app $C 64 $(size_of $app) 1 30 $EXTRA > $OUT/${d}_${app}_${C}.csv 2> $OUT/${d}_${app}_${C}.err
   echo "$d,$app,$C,$?" >> $OUT/status.csv
 done; done
 echo "$(date +%T) done ctas=$C" >> $OUT/status.log

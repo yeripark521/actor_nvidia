@@ -14,9 +14,9 @@ echo "job $J: $(squeue -h -j $J -o '%T %N')"
 CUDA=$(srun --jobid=$J --overlap bash -c 'ls -d /usr/local/cuda-13.* | sort -V | tail -1')
 echo "CUDA=$CUDA"
 srun --jobid=$J --overlap bash -c "hostname; ls /dev/nvidia-uvm; $CUDA/bin/nvcc -arch=sm_80 -o /tmp/cudatest_a100 $W/scripts/cudatest.cu && /tmp/cudatest_a100; ls $CUDA/bin | grep -E 'ncu|nsys'; ls -d /opt/nvidia/nsight* 2>&1" || { echo "CUDA CHECK FAILED"; exit 1; }
-rm -rf bin
+rm -rf build/main
 srun --jobid=$J --overlap env NVCC=$CUDA/bin/nvcc JOBS=8 ARCHS=80 $W/scripts/build_all.sh 2>&1 | tee results/build_a100.log | tail -40
-n=$(srun --jobid=$J --overlap bash -c "ls $W/bin 2>/dev/null | wc -l")
+n=$(srun --jobid=$J --overlap bash -c "ls $W/build/main 2>/dev/null | wc -l")
 if [ "$n" != 36 ]; then echo "BUILD INCOMPLETE ($n/36 binaries); see results/build_a100.log. Allocation kept, pipeline stopped."; exit 1; fi
 echo "build done $(date +%T)"
 srun --jobid=$J --overlap $W/scripts/run_a100.sh

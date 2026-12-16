@@ -1,10 +1,10 @@
 #!/bin/bash
 #SBATCH -p rg-nextgen-hpc --gres=gpu:H200:1 -c 16 --mem=64G -t 8:00:00 -J gh200_new3
-#SBATCH -o results/new3_gh200_%j.out
-# bf, pm, tm on a GH200 (the CRNCH "H200" nodes), same matrix as job_new3.sbatch. Builds sm_90 into bin_new3_gh200
+#SBATCH -o logs/new3_gh200_%j.out
+# bf, pm, tm on a GH200 (the CRNCH "H200" nodes), same matrix as job_new3.sbatch. Builds sm_90 into build/new3_gh200
 # and commits the results of each app when that app is done. Output: results/h200b_<app>_*.csv
 cd $SLURM_SUBMIT_DIR
-export BIN=bin_new3_gh200
+export BIN=build/new3_gh200
 hostname; nvidia-smi --query-gpu=name,driver_version --format=csv
 CUDA=$(ls -d /usr/local/cuda-1[23].* 2>/dev/null | sort -V | tail -1)
 NVCC=$CUDA/bin/nvcc JOBS=16 ARCHS=90 scripts/build_all.sh | tail -3

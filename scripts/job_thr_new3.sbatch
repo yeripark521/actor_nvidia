@@ -1,12 +1,12 @@
 #!/bin/bash
 #SBATCH -p rg-nextgen-hpc --gres=gpu:a100:1 -c 16 --mem=64G -t 1:00:00 -J thr_new3
-#SBATCH -o results/thr_new3_%j.out
+#SBATCH -o logs/thr_new3_%j.out
 # Warp-vote drain experiment (261209 section 4.8) on bf, pm, tm: same scripts' settings (size 16, T=16, 3 reps).
-# Builds its own binaries from the current source into bin_thr_new3; all variants run back to back on one A100.
+# Builds its own binaries from the current source into build/thr_new3; all variants run back to back on one A100.
 cd $SLURM_SUBMIT_DIR
 hostname; nvidia-smi --query-gpu=name,mig.mode.current --format=csv,noheader
 NVCC=$(ls -d /usr/local/cuda-13.4 /usr/local/cuda-13.[5-9] 2>/dev/null | head -1)/bin/nvcc; echo "NVCC=$NVCC"
-B=bin_thr_new3; mkdir -p $B
+B=build/thr_new3; mkdir -p $B
 F="-O3 -std=c++17 -gencode arch=compute_80,code=sm_80 -DFGC_SENDER=0 -DFGC_TERM=1"
 for o in 1 2 3; do $NVCC $F -DFGC_TOPO=$o -o $B/fgc_o${o}s0e1 src/fgc_apps.cu & done
 for T in 1 8 16 32; do

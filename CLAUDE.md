@@ -46,3 +46,6 @@ Data: `Actor_on_Vortex_ISPASS/main_sweep/` (`runs.csv`, `steps.csv`, `columns.cs
 
 ## Open questions for Mitul
 CTA scope on Vortex; mapping of the 8 size codes (`l4..l4096`, `m16..m4096`) to small/mid/large; whether any design combos are invalid (e.g., SPSC + CTA sender); the 785x outlier run; Vortex-specific intrinsics in `fgc_actor.h`.
+## Layout
+- Build outputs go to `build/<name>/` (`build/main` is the default of `scripts/build_all.sh`). No new top-level `bin*` folders.
+- Slurm and job logs go to `logs/` (`#SBATCH -o logs/...`). Nothing is written loose in the home folder.

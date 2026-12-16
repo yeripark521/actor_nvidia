@@ -3,7 +3,7 @@
 # Output: $PROF/ncu/<design>_<app>.csv, $PROF/nsys/<design>_<app>.{nsys-rep,txt}; $PROF/status.csv
 cd "$(dirname "$0")/.."
 PROF=${PROF:-results/prof}
-BIN=${BIN:-bin}; APPS=${APPS:-"hs ig rp ps pl ts"}
+BIN=${BIN:-build/main}; APPS=${APPS:-"hs ig rp ps pl ts"}
 find_tool() { command -v "$1" || ls /usr/local/cuda*/bin/$1 /usr/local/cuda*/nsight-*/$1 /usr/local/cuda*/nsight-*/*/$1 /opt/nvidia/nsight-*/$1 /opt/nvidia/nsight-*/*/$1 /opt/nvidia/nsight-*/*/*/$1 2>/dev/null | sort -V | tail -1; }
 NCU=$(find_tool ncu); NSYS=$(find_tool nsys)
 echo "ncu=$NCU nsys=$NSYS"

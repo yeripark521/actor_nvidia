@@ -5,7 +5,7 @@
 #SBATCH --mem=64G
 #SBATCH -t 6:00:00
 #SBATCH -J actor_h100
-#SBATCH -o /nethome/ypark449/actor_h100_%j.out
+#SBATCH -o /nethome/ypark449/USERSCRATCH/01_git/actor_nvidia/logs/actor_h100_%j.out
 # H100: 6 apps, most important stages first (32K and the 1K/16K/131K scale points, then 256, 4K). Self-contained (node-local build
 # from a source snapshot taken at submission), results/h100_*.csv, committed every 10 minutes.
 REPO=/nethome/ypark449/USERSCRATCH/01_git/actor_nvidia
@@ -18,7 +18,7 @@ CUDA=$(ls -d /usr/local/cuda-1[23].* 2>/dev/null | sort -V | tail -1); [ -z "$CU
 echo "CUDA=$CUDA"
 $CUDA/bin/nvcc -arch=sm_90 -o $WORK/cudatest scripts/cudatest.cu && $WORK/cudatest || { echo "CUDA CHECK FAILED"; exit 1; }
 NVCC=$CUDA/bin/nvcc JOBS=16 ARCHS=90 scripts/build_all.sh 2>&1 | tee $REPO/results/build_h100.log | tail -20
-n=$(ls bin | wc -l); [ "$n" = 36 ] || { echo "BUILD INCOMPLETE $n/36"; exit 1; }
+n=$(ls build/main | wc -l); [ "$n" = 36 ] || { echo "BUILD INCOMPLETE $n/36"; exit 1; }
 (cd $REPO && scripts/autocommit.sh $SLURM_JOB_ID 600 > results/autocommit_h100.log 2>&1) &
 export PATH=$(dirname $(ls $CUDA/bin/ncu /opt/nvidia/nsight-compute/*/ncu 2>/dev/null | sort -V | tail -1)):$PATH
 scripts/run_full.sh h100 s32768 scale s256 s4096 rpq256 ncu_scale

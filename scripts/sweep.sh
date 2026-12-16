@@ -12,7 +12,7 @@ for M in "4 3" "64 3" "512 2"; do
     # SPSC with thread senders needs N^2 queues: does not fit at 32768 actors
     if [ $CTAS -ge 512 ] && [ $o -eq 0 ] && [ $s -eq 0 ]; then continue; fi
     for app in hs ig rp; do
-      ./bin/fgc_$d $app $CTAS 64 16,256,4096 $REPS $TO | sed "s/^/$GPU,/" >> "$OUT"
+      ./build/main/fgc_$d $app $CTAS 64 16,256,4096 $REPS $TO | sed "s/^/$GPU,/" >> "$OUT"
     done
   done; done; done
 done

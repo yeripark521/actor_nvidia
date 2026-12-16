@@ -9,7 +9,7 @@ for o in 1 2 3 0; do for s in 0 1 2; do for e in 1 2 0; do
   d=o${o}s${s}e${e}
   echo "$d" | grep -Eq "$RE" || continue
   for app in hs ig rp; do
-    ./bin/fgc_$d $app $CTAS 64 16,256,4096 $REPS $TO | sed "s/^/$GPU,/" >> "$OUT"
+    ./build/main/fgc_$d $app $CTAS 64 16,256,4096 $REPS $TO | sed "s/^/$GPU,/" >> "$OUT"
   done
 done; done; done
 echo "$(date +%T) done ctas=$CTAS" >> "$OUT.log"

@@ -8,6 +8,6 @@ GPU=$(nvidia-smi --query-gpu=name --format=csv,noheader | head -1 | tr ' ' '_')
 for o in 1 2 3 0; do for s in 0 1 2; do for e in 1 2 0; do
   d=o${o}s${s}e${e}
   echo "$d" | grep -Eq "$RE" || continue
-  ./bin/fgc_$d rp $CTAS 64 16,256,4096 $REPS $TO $Q 8 16 | sed "s/^/$GPU,/" >> "$OUT"
+  ./build/main/fgc_$d rp $CTAS 64 16,256,4096 $REPS $TO $Q 8 16 | sed "s/^/$GPU,/" >> "$OUT"
 done; done; done
 echo "$(date +%T) done ctas=$CTAS" >> "$OUT.log"

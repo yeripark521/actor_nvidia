@@ -1,7 +1,7 @@
 #!/bin/bash
 # Build the tagged copy with line tables (-lineinfo leaves the code unchanged). Usage: lanes/build.sh <nvcc> [designs...]
 NVCC=$1; shift
-ARCH=${ARCH:-80}; OUT=${OUT:-bin_lanes}   # e.g. ARCH=90 OUT=bin_lanes_gh200 for the GH200
+ARCH=${ARCH:-80}; OUT=${OUT:-build/lanes}   # e.g. ARCH=90 OUT=build/lanes_gh200 for the GH200
 cd "$(dirname "$0")/.."; mkdir -p $OUT
 D=${@:-"o1s0e1 o2s0e1 o3s0e1 o1s1e1 o1s2e1 o0s0e1 o0s1e1 o0s2e1 o2s1e1 o2s2e1 o3s1e1 o3s2e1 o1s0e0 o1s0e2"}
 for d in $D; do echo $d; done | xargs -P 8 -I{} sh -c "o=\$(echo {} | cut -c2); s=\$(echo {} | cut -c4); e=\$(echo {} | cut -c6); \

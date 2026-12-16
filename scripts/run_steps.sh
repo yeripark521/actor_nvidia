@@ -10,7 +10,7 @@ GPU=$(nvidia-smi --query-gpu=name --format=csv,noheader | head -1 | tr ' ' '_')
 size_of() { case $1 in hs|ig|rp) echo 256;; ps|pl|ts) echo 16;; esac; }
 for C in "$@"; do for d in o1s0e1 o2s0e1 o3s0e1 o1s1e1 o1s2e1; do for app in hs ig rp ps pl ts; do
   EXTRA=""; [ $app = rp ] && [ $((C*64)) -ge 1024 ] && EXTRA="1024 8 16"
-  ./${BIN:-bin_steps}/fgc_$d $app $C 64 $(size_of $app) 2 10 $EXTRA | while IFS= read -r line; do
+  ./${BIN:-build/steps}/fgc_$d $app $C 64 $(size_of $app) 2 10 $EXTRA | while IFS= read -r line; do
     case $line in STEPS,*) echo "$GPU,${line#STEPS,}" >> $ST ;; *) echo "$GPU,$line" >> $TM ;; esac
   done
 done; done; done
