@@ -11,3 +11,4 @@ results/*.out
 build/
 logs/*
 !logs/.gitkeep
+paper/
