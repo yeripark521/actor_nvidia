@@ -5,6 +5,35 @@ the raw results. **46 rows are compared with a printed value and all agree** at 
 the longer draft (`147c02d`) and are no longer printed; the `location` column says which. Results of the pending GPU jobs (last
 section) are not included yet.
 
+## All three GPUs side by side (2026-12-17)
+
+Same definitions for every column. Geometric means over the nine applications. The paper prints SimX, A100 and H100; the GH200
+column is kept here for reference.
+
+| Ratio | SimX | A100 | H100 | GH200 |
+|---|---|---|---|---|
+| *256 actors, large inputs, batch 8* | | | | |
+| SPSC / per-actor | 43 | 13.5 | 11.7 | 11.6 |
+| per-warp / per-actor | 1.3 | 0.59 | 0.59 | 0.60 |
+| per-CTA / per-actor | 1.6 | 0.63 | 0.60 | 0.60 |
+| warp / thread sender | 3.6 | 1.60 | 1.46 | 1.37 |
+| CTA / thread sender | 2.0 | 1.05 | 1.04 | 1.04 |
+| *each topology at the better of batch 1 and 8, large inputs, 256 to 32K actors* | | | | |
+| per-warp / per-actor | 1.69 | 1.07–1.62 | 1.39–1.44 | 1.39–1.48 |
+| per-CTA / per-actor | 2.1 | 1.14–1.59 | 1.37–1.40 | 1.38–1.44 |
+| *mid inputs* | | | | |
+| drain vote / batch 1 (4K, 32K actors) | – | 0.98 | 1.06 | 1.06 |
+| batch 8 / batch 1, per-actor (4K, 32K actors) | – | 1.70 | 1.97 | 2.02 |
+| time at 131K / time at 32K actors | – | 4.9 | 2.8 | 2.4 |
+
+- SimX best-batch values are taken from `sections/receive.tex`, at 256 actors.
+- **A100 best-batch range:** a repeat of the batch sweep on the same node gave 1.31–1.38 (per-warp) and 1.47–1.48 (per-CTA);
+  both runs pooled give 1.20–1.48 and 1.28–1.52. The wide range in the table comes from the first run alone.
+- **A100 131K / 32K:** `ts` comes from the register-capped build (see below).
+- **GH200:** warp / thread sender is 1.37 after the random-permutation rerun (1.39 before). The drain vote combines job 254733
+  (bf, pm, tm) with the earlier six applications.
+- H100 drain vote is built with CUDA 13.5.
+
 ## Update: the GH200 column is replaced by the H100 (2026-12-16)
 
 `paper/sections/gpu.tex` now reports an H100 (80 GB SXM, 132 SMs, 50 MB L2) instead of the GH200 (edit not yet committed).
@@ -32,18 +61,6 @@ printed in the paper.**
   4.1x). The cause is not established: those nodes allow no hardware counters.
 - A partial rerun on a newer driver (`h100d10_*`) is not used.
 - The pending GH200 jobs are kept but no longer feed the paper.
-
-## GH200 drain vote on all nine applications (2026-12-17, not printed in the paper)
-
-Job 254733 added bf, pm and tm (`results/h200b_thr_new3.csv`) to the earlier six applications (`results/h200b_thr.csv`).
-Design `o1s0e1`, mid inputs, 4K and 32K actors, geometric mean over 18 (application, actors) cells.
-
-| GPU | batch 8 / batch 1 | drain vote / batch 1 |
-|---|---|---|
-| GH200 (9 apps) | 2.02 | 1.06 |
-| H100 (9 apps, in the paper) | 1.97 | 1.06 |
-
-The GH200 and H100 agree on the drain vote.
 
 ## Files
 
