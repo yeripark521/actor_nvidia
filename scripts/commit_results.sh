@@ -7,4 +7,6 @@ for i in $(seq 120); do mkdir results/.commit.lock 2>/dev/null && break; sleep 5
 git add -- "$@" && git commit -q -m "$M ($(date '+%F %T'))
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" -- "$@" && echo "$(date +%T) committed: $M"
+rc=$?   # callers mark a part done only on success
 rmdir results/.commit.lock
+exit $rc
