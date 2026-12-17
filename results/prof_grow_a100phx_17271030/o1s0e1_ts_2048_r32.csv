@@ -1,0 +1,4 @@
+==PROF== Connected to process 1899642 (/storage/project/r-ahayashi6-0/ypark449/yeri/01_git/actor_nvidia_a100/build/grow_phx_17271030/fgc_o1s0e1)
+o1s0e1,ts,2048x2x32,131072,16,0,NOT_CORESIDENT,0
+==PROF== Disconnected from process 1899642
+==WARNING== No kernels were profiled.

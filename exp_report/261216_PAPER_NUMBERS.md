@@ -19,16 +19,17 @@ column is kept here for reference.
 | warp / thread sender | 3.6 | 1.60 | 1.46 | 1.37 |
 | CTA / thread sender | 2.0 | 1.05 | 1.04 | 1.04 |
 | *each topology at the better of batch 1 and 8, large inputs, 256 to 32K actors* | | | | |
-| per-warp / per-actor | 1.69 | 1.31–1.38 | 1.39–1.44 | 1.39–1.48 |
-| per-CTA / per-actor | 2.1 | 1.47–1.48 | 1.37–1.40 | 1.38–1.44 |
+| per-warp / per-actor | 1.69 | 1.41–1.46 | 1.39–1.44 | 1.39–1.48 |
+| per-CTA / per-actor | 2.1 | 1.45–1.57 | 1.37–1.40 | 1.38–1.44 |
 | *mid inputs* | | | | |
 | drain vote / batch 1 (4K, 32K actors) | – | 0.98 | 1.06 | 1.06 |
 | batch 8 / batch 1, per-actor (4K, 32K actors) | – | 1.70 | 1.97 | 2.02 |
 | time at 131K / time at 32K actors | – | 4.9 | 2.8 | 2.4 |
 
 - SimX best-batch values are taken from `sections/receive.tex`, at 256 actors.
-- **A100 best-batch range (changed 2026-12-17):** now from the rerun on `frozone2`. The first batch sweep, which gave 1.07–1.62
-  and 1.14–1.59, is discarded; see "Update: A100 best-batch rows from the rerun" below.
+- **A100 best-batch range (changed 2026-12-17):** now from a run with 8 repetitions per point (Phoenix A100). The first batch
+  sweep, which gave 1.07–1.62 and 1.14–1.59, is discarded; see "Update: A100 best-batch rows from a repeated run" below.
+- **A100 131K / 32K:** 4.9 is one run; three other runs give 4.1–4.2. See "131K / 32K" below.
 - **A100 131K / 32K:** `ts` comes from the register-capped build (see below).
 - **GH200:** warp / thread sender is 1.37 after the random-permutation rerun (1.39 before). The drain vote combines job 254733
   (bf, pm, tm) with the earlier six applications.
@@ -48,8 +49,8 @@ printed in the paper.**
 | per-CTA / per-actor | 1.6 | 0.63 | 0.60 |
 | warp / thread sender | 3.6 | 1.60 | 1.46 |
 | CTA / thread sender | 2.0 | 1.05 | 1.04 |
-| per-warp / per-actor, better of batch 1 and 8 | 1.69 | 1.31–1.38 | 1.39–1.44 |
-| per-CTA / per-actor, better of batch 1 and 8 | 2.1 | 1.47–1.48 | 1.37–1.40 |
+| per-warp / per-actor, better of batch 1 and 8 | 1.69 | 1.41–1.46 | 1.39–1.44 |
+| per-CTA / per-actor, better of batch 1 and 8 | 2.1 | 1.45–1.57 | 1.37–1.40 |
 | drain vote / batch 1 | – | 0.98 (9 apps) | 1.06 (9 apps) |
 | time at 131K / 32K actors | – | 4.9 (9 apps) | 2.8 (9 apps) |
 
@@ -57,36 +58,95 @@ printed in the paper.**
   (`-maxrregcount=48`, `results/a100_rr48_32768.csv` and `a100_rr48_scale_131072.csv`, ratio 5.34): 4.94. The paper footnotes this.
 - H100 drain vote is built with CUDA 13.5 (other H100 data: 13.4). R1 and R8 agree between the two toolkits (ratio 0.999).
 - H100 131K/32K without `ts` (the A100's eight applications) is also 2.8.
-- The A100 growth is 4.9x on `violet2`; repeat timing on `frozone1` and `frozone2` gave 4.1x (8- and 32-slot queues: 4.7–5.0x and
-  4.1x). The cause is not established: those nodes allow no hardware counters.
+- The A100 growth is 4.9x on `violet2`; repeat timing on `frozone1`, `frozone2` and a Phoenix A100 gave 4.1–4.2x. Analysis
+  with hardware counters (Phoenix): see "131K / 32K: why the A100 grows more than the H100" below.
 - A partial rerun on a newer driver (`h100d10_*`) is not used.
 - The pending GH200 jobs are kept but no longer feed the paper.
 
-## Update: A100 best-batch rows from the rerun (2026-12-17)
+## Update: A100 best-batch rows from a repeated run (2026-12-17)
 
-The rows that came from the first A100 batch sweep (`results/a100_Rsweep_*`, job of 2026-12-11 10:33) now come from the rerun
-of batches 1 and 8 on the same node (`results/a100_repro_frozone2_R{1,8}_<actors>_<app>.csv`, same binaries). The first sweep is
-no longer used.
+The rows that came from the first A100 batch sweep (`results/a100_Rsweep_*`, job of 2026-12-11 10:33) now come from a run with
+8 repetitions per point: `results/a100phx_bestR_17271019.csv` (PACE Phoenix, A100-PCIE-40GB like `frozone2`, MIG off, CUDA 12.6,
+`scripts/job_bestR_phx.sbatch`). Batches 1 and 8, 4 rounds x 2 repetitions, a new process per point and round, order shuffled
+in every round, median of the 8. All 1,296 runs passed; SM clock 1410 MHz and 31–35 C before every run. The first sweep is no
+longer used.
 
-| Row | Quantity (large inputs, 256 / 4K / 32K actors) | First sweep (discarded) | Rerun `frozone2` (used) | Rerun `frozone4` (MIG) | H100 |
-|---|---|---|---|---|---|
-| G7a | per-warp / per-actor, better of batch 1 and 8 | 1.07 / 1.37 / 1.62 | 1.38 / 1.31 / 1.38 | 1.39 / 1.39 / 1.41 | 1.40 / 1.39 / 1.44 |
-| G8a | per-CTA / per-actor, better of batch 1 and 8 | 1.14 / 1.46 / 1.59 | 1.47 / 1.48 / 1.48 | 1.48 / 1.48 / 1.39 | 1.40 / 1.39 / 1.37 |
-| W4 | per-actor, batch 1 / batch 8 (min ; max) | 0.43 ; 0.58 | 0.45 ; 0.62 | 0.46 ; 0.66 | |
-| W5 | shared queues, batch 1 / batch 8 (min ; max) | 1.27 ; 1.84 | 1.33 ; 1.78 | 1.26 ; 1.79 | |
+| Row | Quantity (large inputs, 256 / 4K / 32K actors) | First sweep (discarded) | Phoenix, 8 reps (used) | Rerun `frozone2`, 2 reps | Rerun `frozone4` (MIG), 2 reps | H100 |
+|---|---|---|---|---|---|---|
+| G7a | per-warp / per-actor, better of batch 1 and 8 | 1.07 / 1.37 / 1.62 | **1.41 / 1.46 / 1.46** | 1.38 / 1.31 / 1.38 | 1.39 / 1.39 / 1.41 | 1.40 / 1.39 / 1.44 |
+| G8a | per-CTA / per-actor, better of batch 1 and 8 | 1.14 / 1.46 / 1.59 | **1.50 / 1.57 / 1.45** | 1.47 / 1.48 / 1.48 | 1.48 / 1.48 / 1.39 | 1.40 / 1.39 / 1.37 |
+| W4 | per-actor, batch 1 / batch 8 (min ; max) | 0.43 ; 0.58 | **0.46 ; 0.64** | 0.45 ; 0.62 | 0.46 ; 0.66 | |
+| W5 | shared queues, batch 1 / batch 8 (min ; max) | 1.27 ; 1.84 | **1.28 ; 1.82** | 1.33 ; 1.78 | 1.26 ; 1.79 | |
+
+Printed values that change: the table's A100 best-batch cells (1.07–1.62, 1.14–1.59 → 1.41–1.46, 1.45–1.57) and the text's
+per-actor batch 1 / batch 8 (0.43–0.58 → 0.46–0.64). Shared queues 1.3–1.8 still holds.
 
 **Why the first sweep is discarded**
 
 - Its 256-actor values are low only for the applications whose runs overlapped other A100 jobs on the same node. The sweep ran
   one application at a time, 256 actors first. bf, pm, tm, hs and ig (10:33–11:05, by commit times) overlapped the paper-gap,
-  Nsight and 256-actor jobs. ps, pl and ts ran after 11:12 with nothing else, and they agree with the rerun (1.21 / 1.20,
+  Nsight and 256-actor jobs. ps, pl and ts ran after 11:12 with nothing else, and they agree with the reruns (1.21 / 1.20,
   1.67 / 1.68, 1.39 / 1.39).
 - The overlap slowed one case only: per-actor queues at batch 1. Batch 1 / batch 8 for `o1s0e1` at 256 actors was hs 0.94,
   bf 1.17, pm 0.54, ig 0.41 in the first sweep, against 0.53, 0.65, 0.30, 0.27 in both reruns (H100: hs 0.50, ig 0.27). Shared
-  queues agree across all three runs. Why the overlap hit this case is not known: possibly the two jobs used the same GPU.
-- At 32K actors, single runs vary (two repetitions, spread up to 20–40% for pl, rp, bf, tm, pm). The first sweep's 1.62 is the
-  high end: ps and ts give 1.84 and 1.90 there, against 1.18–1.29 in the reruns, with no overlapping job. See also item 6 below.
-- A third check with more repetitions (8 per point, order shuffled, Phoenix A100, job 17270513) is queued.
+  queues agree across all runs. Why the overlap hit this case is not known: possibly the two jobs used the same GPU.
+- The A100 varies between processes even on a quiet node. In the Phoenix run, single rounds give per-warp / per-actor
+  1.27–1.51 and per-CTA / per-actor 1.35–1.73 (geomean over 9 apps), and the per-actor batch-1 time of one cell differs by up to
+  1.6x between rounds (hs and pm). A point measured in one process with 2 repetitions, as in the first sweep and the
+  `frozone` reruns, can land anywhere in that spread; this explains the first sweep's 1.62 at 32K (ps 1.84 and ts 1.90 there,
+  with no overlapping job). The 8-repetition medians stay at 1.41–1.46 and 1.45–1.57, close to the H100.
+
+## 131K / 32K: why the A100 grows more than the H100 (2026-12-17)
+
+**The 4.9x is the high end of the A100 runs.** Best overall design (`o1s0e1`), mid inputs, 32-slot rings, time at 131K / time at
+32K actors, geometric mean over the applications that run at 131K (`ts` does not fit at 131K without the register cap):
+
+| Run | 131K / 32K | 64K / 32K | 96K / 32K | apps (131K; 64K and 96K include `ts`) |
+|---|---|---|---|---|
+| `violet2` (the printed 4.9) | 4.9 | | | 8 |
+| `frozone1` (`results/grow_a100f1.csv`) | 4.1 | 1.78 | 3.14 | 8 |
+| `frozone2` (`results/grow_a100.csv`) | 4.1 | 1.86 | 3.13 | 8 |
+| Phoenix, 2 shuffled rounds (`results/grow_a100phx_17271031.csv`) | 4.2 (rounds 4.1, 4.4) | 1.84 | 3.05 | 8 |
+
+So on the A100 the time grows about in proportion to the work from 32K on (2x, 3x, 4x the work: 1.8x, 3.1x, 4.1–4.2x): the
+GPU is already busy at 32K. The H100 grows 2.8x.
+
+**What changes at 131K (Nsight Compute, Phoenix A100, 512 vs 2048 CTAs, `results/prof_grow_a100phx_17271030/`):** for every
+application, the L2 hit rate falls from 90–94% to 71–76% (hs 88%), DRAM bytes rise 19–72x, L2 throughput rises to 65–84% of
+peak, and memory-wait stalls (long scoreboard, per issued instruction) rise about 4x (12–16 → 47–65); `membar` stalls rise
+about 3x. Active warps go from 15% to 59% of the maximum. DRAM throughput stays at 14–36% of peak, so DRAM bandwidth is not
+saturated. The state of 131K actors no longer fits in the 40 MB L2, and the run becomes bound by memory latency.
+
+**The same counters on the A100 and the H100 PCIe** (`results/prof_a100_scale`, `prof_h100_scale`: 4K vs 131K actors, one
+kernel each under the profiler, clocks locked):
+
+| App | A100 time 131K / 4K | H100 PCIe time 131K / 4K | L2 hit at 131K, A100 / H100 | long-scoreboard stalls at 131K, A100 / H100 |
+|---|---|---|---|---|
+| hs | 4.7 | 3.2 | 87% / 94% | 50 / 34 |
+| ig | 4.6 | 4.4 | 76% / 77% | 58 / 48 |
+| pl | 4.8 | 5.5 | 71% / 69% | 64 / 67 |
+| ps | 5.2 | 4.3 | 73% / 74% | 57 / 59 |
+| rp | 4.5 | 4.5 | 75% / 77% | 56 / 47 |
+
+- For ig, pl, ps and rp both GPUs lose the L2 in the same way and grow alike. Only hs differs: its 131K state nearly fits in the
+  H100's 50 MB L2 (94% hits) but not in the A100's 40 MB (87%).
+- So the L2 explains part of the gap (hs) but not the rest.
+
+**The H100 in the 2.8x is not the H100 PCIe.** `h100_scale9.csv` (the 2.8x, all nine apps 2.6–3.1x) was measured on the
+**H100 80GB HBM3 (SXM: 132 SMs, 3.35 TB/s)**. The H100 PCIe (114 SMs, 2.0 TB/s), on the five apps it ran at 32K and 131K
+(`h100_scale_*`, `h100_32768.csv`), grows 3.3x; the A100 on the same five apps 4.6x. The growth follows the memory system:
+A100 PCIe (1.56 TB/s, 40 MB L2) 4.1–4.9x, H100 PCIe (2.0 TB/s, 50 MB) 3.3x, H100 SXM (3.35 TB/s, 50 MB) 2.8x.
+
+**What can be written:** at 131K actors the actors' state no longer fits in the L2 on either GPU (hit rate about 95% → 75%),
+and the runtime becomes bound by memory latency (memory-wait stalls per instruction about 4x). The A100 has the smallest L2
+and the slowest memory of the three GPUs and grows most. **What is not established:** how the stall time divides between L2
+capacity, DRAM latency and SM count. DRAM bandwidth is not saturated on the A100 (14–36% of peak), so the order by bandwidth
+above is a correlation, not a measured cause. No SXM profiles were taken.
+
+**Which H100 is which:** every file `scripts/paper_h100.py` reads for the paper (`h100_paper_*`, `h100_Rsweep_*`,
+`h100_scale9.csv`; 236 files) is from the H100 80GB HBM3 (SXM), as the paper says. The 13 older files `h100_256.csv`,
+`h100_4096.csv`, `h100_32768.csv`, `h100_R{1,8}_*`, `h100_scale_*` and `h100_rp_q1024_256.csv` are from an H100 PCIe and are not
+used in the paper; only the H100 PCIe comparisons above use them. (`h100_thr_*.csv` has no GPU column.)
 
 ## Files
 
@@ -123,14 +183,14 @@ Regenerate with `python3 scripts/paper_numbers.py` (it also rewrites the two Tik
 | warp / thread sender | 3.6 | 1.60 | 1.39 |
 | CTA / thread sender | 2.0 | 1.05 | 1.04 |
 | *each topology at the better of batch 1 and 8, large* | | | |
-| per-warp / per-actor | 1.69 | 1.31–1.38 | 1.39–1.48 |
-| per-CTA / per-actor | 2.1 | 1.47–1.48 | 1.38–1.44 |
+| per-warp / per-actor | 1.69 | 1.41–1.46 | 1.39–1.48 |
+| per-CTA / per-actor | 2.1 | 1.45–1.57 | 1.38–1.44 |
 | *mid inputs* | | | |
 | drain vote / batch 1 (4K, 32K actors) | – | 0.98 (9 apps) | 1.03 (6 apps) |
 | time at 131K / time at 32K actors | – | 4.9 (8 apps) | 2.4 (9 apps) |
 
 Other printed values: baseline slowest in 27 of 27 (application, input) cells; log-log R² of time against warp instructions
-0.92–0.98; per-actor batch 1 / batch 8 = 0.45–0.62 (was 0.43–0.58 from the discarded sweep) and shared queues 1.3–1.8 (1.33–1.78); active lanes in receive 9 (per-actor) against
+0.92–0.98; per-actor batch 1 / batch 8 = 0.46–0.64 (was 0.43–0.58 from the discarded sweep) and shared queues 1.3–1.8 (1.28–1.82); active lanes in receive 9 (per-actor) against
 18–20 (shared).
 
 ## Things to know when reading or citing these

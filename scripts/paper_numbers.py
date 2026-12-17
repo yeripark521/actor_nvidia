@@ -71,7 +71,7 @@ geo = F['geo'](T)
 row('W1', 'What changes', 'speedup over the baseline: per-warp/thread/global ; per-actor/thread/global', 'A100', [geo[(2, 0, 1)], geo[(1, 0, 1)]], ['30', '18'], 256, 'large', apps=9, source=A256, digits=1)
 row('W2', 'What changes', 'per-warp ; per-CTA over per-actor', 'A100', [rel(T, 'o2s0e1', LARGE)[0], rel(T, 'o3s0e1', LARGE)[0]], ['0.59', '0.63'], 256, 'large', apps=9, source=A256)
 row('W3', 'What changes', 'per-warp ; per-CTA over per-actor', 'SimX', [rel(S[256], 'o2s0e1', LARGE)[0], rel(S[256], 'o3s0e1', LARGE)[0]], ['1.3', '1.6'], 256, 'large', apps=9, source='all_runs.zip')
-t = B['t']; SWEEP = 'results/a100_repro_frozone2_R<batch>_<actors>_<app>.csv (scripts/paper_bestR.py)'
+t = B['t']; SWEEP = 'results/a100phx_bestR_17271019.csv (scripts/paper_bestR.py)'
 def batch_ratio(o, n): return gm(t[(a, 1, n, LARGE[a], f'o{o}s0e1')] / t[(a, 8, n, LARGE[a], f'o{o}s0e1')] for a in APPS)
 one = {o: [batch_ratio(o, n) for n in (256, 4096, 32768)] for o in (1, 2, 3)}
 row('W4', 'What changes', 'per-actor, batch 1 / batch 8: min ; max over 256, 4K, 32K', 'A100', [min(one[1]), max(one[1])], ['0.43', '0.58'], '256-32K', 'large', '1 vs 8', 9, SWEEP)

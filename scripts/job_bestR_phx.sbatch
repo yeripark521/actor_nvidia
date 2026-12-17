@@ -7,7 +7,7 @@
 # in each round, so a slow period of the node hits random cells instead of one R or one design.
 # Output: results/a100phx_bestR_<jobid>.csv (round, R, sm clock and temperature before each run added).
 cd $SLURM_SUBMIT_DIR
-module load cuda/12.6.1 2>/dev/null
+export PATH=/usr/local/pace-apps/spack/packages/linux-rhel9-x86_64_v3/gcc-12.3.0/cuda-12.6.1-fgbhrk26npivybjj65zswagcf4zv6p2n/bin:$PATH; nvcc --version | tail -1
 hostname; nvidia-smi --query-gpu=name,driver_version,mig.mode.current,clocks.max.sm,power.limit --format=csv
 BIN=build/bestR_phx; mkdir -p $BIN
 for d in "1 0 1" "2 0 1" "3 0 1"; do set -- $d
