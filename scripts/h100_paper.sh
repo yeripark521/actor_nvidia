@@ -10,7 +10,7 @@
 #         scale (bf/pm/tm appendix: 1K, 16K, 131K actors)
 cd "$(dirname "$0")/.."
 CUDA=/usr/local/cuda-13.4; export PATH=$CUDA/bin:$PATH
-P=h100; DONE=results/.h100_done; TMP=/tmp/h100_paper_${USER}_${TAG:-0}; mkdir -p $DONE $TMP
+P=${P:-h100}; DONE=results/.${P}_done; TMP=/tmp/${P}_paper_${USER}_${TAG:-0}; mkdir -p $DONE $TMP   # P: result-file prefix; P=h100d10 reruns without touching the h100_* files
 STAGES=${STAGES:-"s256 gap prof rsweep scale"}
 APPS=${APPS:-"bf pm tm hs ig rp ps pl ts"}
 hostname; echo "CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES STAGES=$STAGES APPS=$APPS"; nvidia-smi --query-gpu=name,driver_version,mig.mode.current --format=csv,noheader
@@ -24,10 +24,10 @@ for b in bin_h100 bin_h100_steps; do
 done
 export BIN=bin_h100
 
-tables() { GPUP=h100 PROFDIR=h100_prof python3 scripts/paper.py > exp_report/h100_tables.md 2> $TMP/tables.err || tail -3 $TMP/tables.err; }
+tables() { GPUP=$P PROFDIR=${P}_prof python3 scripts/paper.py > exp_report/${P}_tables.md 2> $TMP/tables.err || tail -3 $TMP/tables.err; }
 finish() {  # finish <marker> <message> <files...>: tables, commit, marker
   local m=$1 msg=$2; shift 2
-  tables; scripts/commit_results.sh "H100 $msg" "$@" exp_report/h100_tables.md && touch $DONE/$m
+  tables; scripts/commit_results.sh "H100 ($P) $msg" "$@" exp_report/${P}_tables.md && touch $DONE/$m
 }
 done_() { [ -e $DONE/$1 ]; }
 sizes() { case $1 in hs|ig|rp) echo 16,256,4096;; ps|pl|bf|pm|tm) echo 4,16,64;; ts) echo 4,16,256;; esac; }
@@ -63,11 +63,11 @@ prof)
   for a in $APPS; do done_ prof_$a && continue
     PROF=$TMP/prof_$a; rm -rf $PROF
     PROF=$PROF APPS=$a scripts/profile_all.sh > $TMP/prof_$a.out 2>&1
-    mkdir -p results/h100_prof/ncu results/h100_prof/nsys
-    [ -z "$NONCU" ] && cp $PROF/ncu/*.csv results/h100_prof/ncu/
-    cp $PROF/nsys/*.txt results/h100_prof/nsys/; cp $PROF/status.csv results/h100_prof/status_$a.csv
+    mkdir -p results/${P}_prof/ncu results/${P}_prof/nsys
+    [ -z "$NONCU" ] && cp $PROF/ncu/*.csv results/${P}_prof/ncu/
+    cp $PROF/nsys/*.txt results/${P}_prof/nsys/; cp $PROF/status.csv results/${P}_prof/status_$a.csv
     mkdir -p $TMP/nsys_rep; mv $PROF/nsys/*.nsys-rep $TMP/nsys_rep/ 2>/dev/null   # reports are large and gitignored
-    finish prof_$a "Nsight profiles: $a" results/h100_prof
+    finish prof_$a "Nsight profiles: $a" results/${P}_prof
   done ;;
 rsweep) for a in $APPS; do done_ rsweep_$a && continue
   rm -f $TMP/${P}_Rsweep_${a}_*
