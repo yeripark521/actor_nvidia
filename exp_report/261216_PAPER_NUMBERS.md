@@ -19,16 +19,16 @@ column is kept here for reference.
 | warp / thread sender | 3.6 | 1.60 | 1.46 | 1.37 |
 | CTA / thread sender | 2.0 | 1.05 | 1.04 | 1.04 |
 | *each topology at the better of batch 1 and 8, large inputs, 256 to 32K actors* | | | | |
-| per-warp / per-actor | 1.69 | 1.07–1.62 | 1.39–1.44 | 1.39–1.48 |
-| per-CTA / per-actor | 2.1 | 1.14–1.59 | 1.37–1.40 | 1.38–1.44 |
+| per-warp / per-actor | 1.69 | 1.31–1.38 | 1.39–1.44 | 1.39–1.48 |
+| per-CTA / per-actor | 2.1 | 1.47–1.48 | 1.37–1.40 | 1.38–1.44 |
 | *mid inputs* | | | | |
 | drain vote / batch 1 (4K, 32K actors) | – | 0.98 | 1.06 | 1.06 |
 | batch 8 / batch 1, per-actor (4K, 32K actors) | – | 1.70 | 1.97 | 2.02 |
 | time at 131K / time at 32K actors | – | 4.9 | 2.8 | 2.4 |
 
 - SimX best-batch values are taken from `sections/receive.tex`, at 256 actors.
-- **A100 best-batch range:** a repeat of the batch sweep on the same node gave 1.31–1.38 (per-warp) and 1.47–1.48 (per-CTA);
-  both runs pooled give 1.20–1.48 and 1.28–1.52. The wide range in the table comes from the first run alone.
+- **A100 best-batch range (changed 2026-12-17):** now from the rerun on `frozone2`. The first batch sweep, which gave 1.07–1.62
+  and 1.14–1.59, is discarded; see "Update: A100 best-batch rows from the rerun" below.
 - **A100 131K / 32K:** `ts` comes from the register-capped build (see below).
 - **GH200:** warp / thread sender is 1.37 after the random-permutation rerun (1.39 before). The drain vote combines job 254733
   (bf, pm, tm) with the earlier six applications.
@@ -48,8 +48,8 @@ printed in the paper.**
 | per-CTA / per-actor | 1.6 | 0.63 | 0.60 |
 | warp / thread sender | 3.6 | 1.60 | 1.46 |
 | CTA / thread sender | 2.0 | 1.05 | 1.04 |
-| per-warp / per-actor, better of batch 1 and 8 | 1.69 | 1.07–1.62 | 1.39–1.44 |
-| per-CTA / per-actor, better of batch 1 and 8 | 2.1 | 1.14–1.59 | 1.37–1.40 |
+| per-warp / per-actor, better of batch 1 and 8 | 1.69 | 1.31–1.38 | 1.39–1.44 |
+| per-CTA / per-actor, better of batch 1 and 8 | 2.1 | 1.47–1.48 | 1.37–1.40 |
 | drain vote / batch 1 | – | 0.98 (9 apps) | 1.06 (9 apps) |
 | time at 131K / 32K actors | – | 4.9 (9 apps) | 2.8 (9 apps) |
 
@@ -61,6 +61,32 @@ printed in the paper.**
   4.1x). The cause is not established: those nodes allow no hardware counters.
 - A partial rerun on a newer driver (`h100d10_*`) is not used.
 - The pending GH200 jobs are kept but no longer feed the paper.
+
+## Update: A100 best-batch rows from the rerun (2026-12-17)
+
+The rows that came from the first A100 batch sweep (`results/a100_Rsweep_*`, job of 2026-12-11 10:33) now come from the rerun
+of batches 1 and 8 on the same node (`results/a100_repro_frozone2_R{1,8}_<actors>_<app>.csv`, same binaries). The first sweep is
+no longer used.
+
+| Row | Quantity (large inputs, 256 / 4K / 32K actors) | First sweep (discarded) | Rerun `frozone2` (used) | Rerun `frozone4` (MIG) | H100 |
+|---|---|---|---|---|---|
+| G7a | per-warp / per-actor, better of batch 1 and 8 | 1.07 / 1.37 / 1.62 | 1.38 / 1.31 / 1.38 | 1.39 / 1.39 / 1.41 | 1.40 / 1.39 / 1.44 |
+| G8a | per-CTA / per-actor, better of batch 1 and 8 | 1.14 / 1.46 / 1.59 | 1.47 / 1.48 / 1.48 | 1.48 / 1.48 / 1.39 | 1.40 / 1.39 / 1.37 |
+| W4 | per-actor, batch 1 / batch 8 (min ; max) | 0.43 ; 0.58 | 0.45 ; 0.62 | 0.46 ; 0.66 | |
+| W5 | shared queues, batch 1 / batch 8 (min ; max) | 1.27 ; 1.84 | 1.33 ; 1.78 | 1.26 ; 1.79 | |
+
+**Why the first sweep is discarded**
+
+- Its 256-actor values are low only for the applications whose runs overlapped other A100 jobs on the same node. The sweep ran
+  one application at a time, 256 actors first. bf, pm, tm, hs and ig (10:33–11:05, by commit times) overlapped the paper-gap,
+  Nsight and 256-actor jobs. ps, pl and ts ran after 11:12 with nothing else, and they agree with the rerun (1.21 / 1.20,
+  1.67 / 1.68, 1.39 / 1.39).
+- The overlap slowed one case only: per-actor queues at batch 1. Batch 1 / batch 8 for `o1s0e1` at 256 actors was hs 0.94,
+  bf 1.17, pm 0.54, ig 0.41 in the first sweep, against 0.53, 0.65, 0.30, 0.27 in both reruns (H100: hs 0.50, ig 0.27). Shared
+  queues agree across all three runs. Why the overlap hit this case is not known: possibly the two jobs used the same GPU.
+- At 32K actors, single runs vary (two repetitions, spread up to 20–40% for pl, rp, bf, tm, pm). The first sweep's 1.62 is the
+  high end: ps and ts give 1.84 and 1.90 there, against 1.18–1.29 in the reruns, with no overlapping job. See also item 6 below.
+- A third check with more repetitions (8 per point, order shuffled, Phoenix A100, job 17270513) is queued.
 
 ## Files
 
@@ -97,14 +123,14 @@ Regenerate with `python3 scripts/paper_numbers.py` (it also rewrites the two Tik
 | warp / thread sender | 3.6 | 1.60 | 1.39 |
 | CTA / thread sender | 2.0 | 1.05 | 1.04 |
 | *each topology at the better of batch 1 and 8, large* | | | |
-| per-warp / per-actor | 1.69 | 1.07–1.62 | 1.39–1.48 |
-| per-CTA / per-actor | 2.1 | 1.14–1.59 | 1.38–1.44 |
+| per-warp / per-actor | 1.69 | 1.31–1.38 | 1.39–1.48 |
+| per-CTA / per-actor | 2.1 | 1.47–1.48 | 1.38–1.44 |
 | *mid inputs* | | | |
 | drain vote / batch 1 (4K, 32K actors) | – | 0.98 (9 apps) | 1.03 (6 apps) |
 | time at 131K / time at 32K actors | – | 4.9 (8 apps) | 2.4 (9 apps) |
 
 Other printed values: baseline slowest in 27 of 27 (application, input) cells; log-log R² of time against warp instructions
-0.92–0.98; per-actor batch 1 / batch 8 = 0.43–0.58 and shared queues 1.3–1.8; active lanes in receive 9 (per-actor) against
+0.92–0.98; per-actor batch 1 / batch 8 = 0.45–0.62 (was 0.43–0.58 from the discarded sweep) and shared queues 1.3–1.8 (1.33–1.78); active lanes in receive 9 (per-actor) against
 18–20 (shared).
 
 ## Things to know when reading or citing these
@@ -112,8 +138,8 @@ Other printed values: baseline slowest in 27 of 27 (application, input) cells; l
 1. **SimX best-batch values (1.69, 2.1) are not recomputed here.** They come from `sections/receive.tex`; the batch-one SimX runs
    are not in `all_runs.zip`. They are consistent with the default ratios (1.28, 1.56) divided by the batch-one gain (0.76).
 2. **Best-batch ratios are for large inputs.** With mid inputs at 256 actors, per-warp and per-actor queues tie on the A100
-   (1.01). With batches 1–16 instead of 1 and 8, the A100 ratios are 1.18 / 1.30 / 1.48 (per-warp) and 1.25 / 1.44 / 1.53
-   (per-CTA) at 256 / 4K / 32K actors.
+   (1.30 on the rerun). Batches 2, 4 and 16 were measured only in the discarded first sweep, so there is no A100 value for the
+   best of batches 1–16 any more (rows W6, W7 removed).
 3. **The drain-vote threshold (16 lanes) was chosen on six applications** (hs, ps, ig, pl, rp, ts). The current text does not say
    so. On the nine applications, thresholds 8 / 16 / 32 give 1.08 / 0.98 / 0.97.
 4. **The drain-vote rule** lets a warp take the first message of a pass unconditionally; the threshold applies after that. The

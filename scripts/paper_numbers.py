@@ -71,7 +71,7 @@ geo = F['geo'](T)
 row('W1', 'What changes', 'speedup over the baseline: per-warp/thread/global ; per-actor/thread/global', 'A100', [geo[(2, 0, 1)], geo[(1, 0, 1)]], ['30', '18'], 256, 'large', apps=9, source=A256, digits=1)
 row('W2', 'What changes', 'per-warp ; per-CTA over per-actor', 'A100', [rel(T, 'o2s0e1', LARGE)[0], rel(T, 'o3s0e1', LARGE)[0]], ['0.59', '0.63'], 256, 'large', apps=9, source=A256)
 row('W3', 'What changes', 'per-warp ; per-CTA over per-actor', 'SimX', [rel(S[256], 'o2s0e1', LARGE)[0], rel(S[256], 'o3s0e1', LARGE)[0]], ['1.3', '1.6'], 256, 'large', apps=9, source='all_runs.zip')
-t = B['t']; SWEEP = 'results/a100_Rsweep_<app>_R<batch>_<actors>.csv (scripts/paper_bestR.py)'
+t = B['t']; SWEEP = 'results/a100_repro_frozone2_R<batch>_<actors>_<app>.csv (scripts/paper_bestR.py)'
 def batch_ratio(o, n): return gm(t[(a, 1, n, LARGE[a], f'o{o}s0e1')] / t[(a, 8, n, LARGE[a], f'o{o}s0e1')] for a in APPS)
 one = {o: [batch_ratio(o, n) for n in (256, 4096, 32768)] for o in (1, 2, 3)}
 row('W4', 'What changes', 'per-actor, batch 1 / batch 8: min ; max over 256, 4K, 32K', 'A100', [min(one[1]), max(one[1])], ['0.43', '0.58'], '256-32K', 'large', '1 vs 8', 9, SWEEP)
@@ -80,8 +80,7 @@ row('W5', 'What changes', 'shared queues, batch 1 / batch 8: min ; max', 'A100',
 def best(o, n, batches):
     b = lambda a, q: min(t[(a, r, n, LARGE[a], f'o{q}s0e1')] for r in batches if (a, r, n, LARGE[a], f'o{q}s0e1') in t)
     return gm(b(a, o) / b(a, 1) for a in APPS)
-for id_, o, name, paper in (('W6', 2, 'per-warp', ['1.18', '1.30', '1.48']), ('W7', 3, 'per-CTA', ['1.25', '1.44', '1.53'])):
-    row(id_, 'What changes', f'{name} / per-actor, each at its best batch (256 ; 4K ; 32K)', 'A100', [best(o, n, (1, 2, 4, 8, 16)) for n in (256, 4096, 32768)], paper, '256;4K;32K', 'large', '1-16', 9, SWEEP)
+# W6, W7 (best of batches 1-16) were dropped on 2026-12-17: only the first batch sweep, now discarded, ran batches 2, 4 and 16.
 
 # ---- why the default batch hurts ------------------------------------------------
 # lane counts: exp_report/261211_REPORT.md, "IV-B Active lanes per step" (made by scripts/lanes_report.py)
