@@ -1,0 +1,60 @@
+id,location,quantity,gpu,actors,inputs,batch,apps,computed,in_paper,match,source,note
+C1,Most trends carry over,"cells (app, input) where the baseline is slowest ; all cells",A100,256,all,8,9,27 ; 27,27 ; 27,yes,results/a100_paper_<app>_256.csv,
+C2,Most trends carry over,shared queues (of 3) where thread senders are best,A100,256,large,8,9,3,3,yes,results/a100_paper_<app>_256.csv,
+C3,Most trends carry over,"per-CTA / global counters for per-actor, per-warp, per-CTA queues",A100,256,large,8,9,0.93 ; 1.00 ; 1.00,,,results/a100_paper_<app>_256.csv,"text: ""perform alike"""
+C4,Most trends carry over,log-log R^2 of run time against warp instructions: min ; max over apps,A100,256,mid,8,9,0.92 ; 0.98,0.92 ; 0.98,yes,"scripts/paper.py, section IV-A (Nsight Compute, 36 designs per app)",
+C5,Table: batch 8,SPSC / per-actor,A100,256,large,8,9,13.50,13.5,yes,results/a100_paper_<app>_256.csv,
+C5s,Table: batch 8,SPSC / per-actor,SimX,256,large,8,9,43.28,43,yes,mitul/experimental/new/all_runs.zip (runs.csv),
+C6,Table: batch 8,warp / thread sender,A100,256,large,8,9,1.60,1.6,yes,results/a100_paper_<app>_256.csv,
+C6s,Table: batch 8,warp / thread sender,SimX,256,large,8,9,3.64,3.6,yes,mitul/experimental/new/all_runs.zip (runs.csv),
+C7,Table: batch 8,CTA / thread sender,A100,256,large,8,9,1.05,1.05,yes,results/a100_paper_<app>_256.csv,"text: ""cost almost nothing"""
+C7s,Table: batch 8,CTA / thread sender,SimX,256,large,8,9,2.00,2.0,yes,mitul/experimental/new/all_runs.zip (runs.csv),
+W1,not in the current text,speedup over the baseline: per-warp/thread/global ; per-actor/thread/global,A100,256,large,8,9,29.7 ; 17.5,30 ; 18,yes,results/a100_paper_<app>_256.csv,
+W2,Table: batch 8,per-warp ; per-CTA over per-actor,A100,256,large,8,9,0.59 ; 0.63,0.59 ; 0.63,yes,results/a100_paper_<app>_256.csv,
+W3,Table: batch 8,per-warp ; per-CTA over per-actor,SimX,256,large,8,9,1.28 ; 1.56,1.3 ; 1.6,yes,all_runs.zip,
+W4,Text: best topology depends on the batch,"per-actor, batch 1 / batch 8: min ; max over 256, 4K, 32K",A100,256-32K,large,1 vs 8,9,0.43 ; 0.58,0.43 ; 0.58,yes,results/a100_Rsweep_<app>_R<batch>_<actors>.csv (scripts/paper_bestR.py),
+W5,Text: best topology depends on the batch,"shared queues, batch 1 / batch 8: min ; max",A100,256-32K,large,1 vs 8,9,1.27 ; 1.84,1.3 ; 1.8,yes,results/a100_Rsweep_<app>_R<batch>_<actors>.csv (scripts/paper_bestR.py),
+W6,not in the current text,"per-warp / per-actor, each at its best batch (256 ; 4K ; 32K)",A100,256;4K;32K,large,1-16,9,1.18 ; 1.30 ; 1.48,1.18 ; 1.30 ; 1.48,yes,results/a100_Rsweep_<app>_R<batch>_<actors>.csv (scripts/paper_bestR.py),
+W7,not in the current text,"per-CTA / per-actor, each at its best batch (256 ; 4K ; 32K)",A100,256;4K;32K,large,1-16,9,1.25 ; 1.44 ; 1.53,1.25 ; 1.44 ; 1.53,yes,results/a100_Rsweep_<app>_R<batch>_<actors>.csv (scripts/paper_bestR.py),
+L1,Idle lanes (text),active lanes (of 32) in receive: per-actor ; per-warp ; per-CTA,A100,256,large,8,9,8.9 ; 18.2 ; 19.5,9 ; 18 ; 20,yes,261211_REPORT.md IV-B,
+L2,not in the current text,active lanes (of 32) in receive: per-actor ; per-warp ; per-CTA,GH200,256,large,8,9,8.7 ; 17.7 ; 19.6,,,261211_REPORT.md IV-B,
+V1,Idle lanes and table: drain vote,per-actor over batch one: without vote ; with 16-lane vote,A100,"4K,32K",mid,8,9,1.70 ; 0.98,1.70 ; 0.98,yes,results/thr.csv + thr_new3.csv (scripts/paper_vote.py),
+V2,not in the current text,over batch one at thresholds 8 ; 16 ; 32 lanes,A100,"4K,32K",mid,8,9,1.08 ; 0.98 ; 0.97,1.08 ; 0.98 ; 0.97,yes,results/thr.csv + thr_new3.csv (scripts/paper_vote.py),
+V3,not in the current text,"gain over batch 8 for ig, pl, pm, rp: min ; max",A100,"4K,32K",mid,8,4,2.41 ; 2.63,2.4 ; 2.6,yes,results/thr.csv + thr_new3.csv (scripts/paper_vote.py),bf=1.14 hs=1.51 ig=2.63 pl=2.54 pm=2.45 ps=1.35 rp=2.41 tm=1.30 ts=1.17
+V4,not in the current text,"gain over batch 8 for bf, ts: min ; max",A100,"4K,32K",mid,8,2,1.14 ; 1.17,1.1 ; 1.2,yes,results/thr.csv + thr_new3.csv (scripts/paper_vote.py),
+V5,not in the current text,BFS with vote / per-warp queues,A100,256,mid,8,1,1.23,1.23,yes,results/thr.csv + thr_new3.csv (scripts/paper_vote.py),
+V6,not in the current text,vote / batch 8 at 131K: bf ; tm (near 1 = no help),A100,131072,mid,8,2,1.01 ; 1.00,,,results/thr.csv + thr_new3.csv (scripts/paper_vote.py),"text: ""does not help"""
+V7,Idle lanes and table: drain vote,per-actor over batch one: without vote ; with vote,GH200,"4K,32K",mid,8,6,2.04 ; 1.03,2.04 ; 1.03,yes,results/h200b_thr.csv (+ h200b_thr_new3.csv),"bf, pm, tm pending: job 254733"
+S1,At scale (qualitative statement),shared / per-actor up to 16K: min ; max,A100,64-16K,mid,8,9,0.55 ; 0.75,0.55 ; 0.75,yes,results/a100_* by actor count (scripts/paper_fig_gpu.py),
+S2,At scale (qualitative statement),per-warp / per-actor at 32K: median ; min ; max of runs,A100,32768,mid,8,9,0.90 ; 0.79 ; 0.98,0.90 ; 0.79 ; 0.98,yes,a100_32768 + a100_repro_frozone2_R8_32768_* + var_a100.csv,7 runs: 0.98 0.79 0.93 0.87 0.90 0.92 0.90
+S3,not in the current text,per-CTA / per-actor at 32K: median ; min ; max of runs,A100,32768,mid,8,9,0.91 ; 0.82 ; 1.01,,,as S2,7 runs
+S4,not in the current text,per-warp / per-actor at 131K: min ; max of the runs,A100,131072,mid,8,6-7,0.79 ; 0.88,0.79 ; 0.88,yes,a100_scale_131072 + var_a100.csv,apps that finish differ between runs
+R-a100-4096-o2,not in the current text,o2s0e1 / o1s0e1: median ; min ; max over 5 rounds,A100,4096,mid,8,9,0.62 ; 0.62 ; 0.64,,,results/var_a100.csv,
+R-a100-4096-o3,not in the current text,o3s0e1 / o1s0e1: median ; min ; max over 5 rounds,A100,4096,mid,8,9,0.66 ; 0.65 ; 0.67,,,results/var_a100.csv,
+R-a100-16384-o2,not in the current text,o2s0e1 / o1s0e1: median ; min ; max over 5 rounds,A100,16384,mid,8,9,0.74 ; 0.72 ; 0.75,,,results/var_a100.csv,
+R-a100-16384-o3,not in the current text,o3s0e1 / o1s0e1: median ; min ; max over 5 rounds,A100,16384,mid,8,9,0.76 ; 0.75 ; 0.77,,,results/var_a100.csv,
+R-a100-32768-o2,not in the current text,o2s0e1 / o1s0e1: median ; min ; max over 5 rounds,A100,32768,mid,8,9,0.90 ; 0.87 ; 0.93,,,results/var_a100.csv,
+R-a100-32768-o3,not in the current text,o3s0e1 / o1s0e1: median ; min ; max over 5 rounds,A100,32768,mid,8,9,0.91 ; 0.87 ; 0.97,,,results/var_a100.csv,
+R-a100-131072-o2,not in the current text,o2s0e1 / o1s0e1: median ; min ; max over 5 rounds,A100,131072,mid,8,6,0.82 ; 0.79 ; 0.88,,,results/var_a100.csv,
+R-a100-131072-o3,not in the current text,o3s0e1 / o1s0e1: median ; min ; max over 5 rounds,A100,131072,mid,8,5,0.83 ; 0.79 ; 0.88,,,results/var_a100.csv,
+S5,not in the current text,warp / thread sender up to 32K: min ; max,A100,64-32K,mid,8,9,1.39 ; 1.50,1.4 ; 1.5,yes,results/a100_* by actor count (scripts/paper_fig_gpu.py),
+S6,not in the current text,CTA / thread sender up to 32K: max,A100,64-32K,mid,8,9,1.28,1.3,yes,results/a100_* by actor count (scripts/paper_fig_gpu.py),
+S7,not in the current text,per-CTA / global counters up to 32K: max,A100,64-32K,mid,8,9,1.18,1.2,yes,results/a100_* by actor count (scripts/paper_fig_gpu.py),
+S8,At scale (qualitative statement),done markers / global counters at 64 ; 1K ; 4K ; 16K ; 32K,A100,64-32K,mid,8,9,1.2 ; 3.6 ; 11.9 ; 42.2 ; 94.3,1.2 ; 3.6 ; 12 ; 42 ; 94,yes,"a100_paper_*_64.csv (64); a100_done.csv (1K and up, job 254737)",
+S9,not in the current text,best overall: time at 32K / time at 64 actors,A100,64-32K,mid,8,9,1.9,1.9,yes,results/a100_* by actor count (scripts/paper_fig_gpu.py),
+S10,At scale and table,best overall: time at 131K / time at 32K,A100,32K-131K,mid,8,8,4.9,4.9,yes,results/a100_* by actor count (scripts/paper_fig_gpu.py),
+G1,Most trends carry over (GH200 not stated),cells where the baseline is slowest ; all cells,GH200,256,all,8,9,27 ; 27,27 ; 27,yes,"results/h200b_256.csv, h200c_256.csv, h200b_<bf|pm|tm>_256.csv",
+G2,Table: batch 8,SPSC / per-actor,GH200,256,large,8,9,11.57,11.6,yes,"results/h200b_256.csv, h200c_256.csv, h200b_<bf|pm|tm>_256.csv",rp rows predate the queue-size fix: job 254738
+G3,Table: batch 8,per-warp / per-actor,GH200,256,large,8,9,0.60,0.60,yes,"results/h200b_256.csv, h200c_256.csv, h200b_<bf|pm|tm>_256.csv",rp rows predate the queue-size fix: job 254738
+G4,Table: batch 8,per-CTA / per-actor,GH200,256,large,8,9,0.60,0.60,yes,"results/h200b_256.csv, h200c_256.csv, h200b_<bf|pm|tm>_256.csv",rp rows predate the queue-size fix: job 254738
+G5,Table: batch 8,warp / thread sender,GH200,256,large,8,9,1.39,1.39,yes,"results/h200b_256.csv, h200c_256.csv, h200b_<bf|pm|tm>_256.csv",rp rows predate the queue-size fix: job 254738
+G6,Table: batch 8,CTA / thread sender,GH200,256,large,8,9,1.04,1.04,yes,"results/h200b_256.csv, h200c_256.csv, h200b_<bf|pm|tm>_256.csv",rp rows predate the queue-size fix: job 254738
+G7a,Table and text: best batch,"per-warp / per-actor, best of batch 1 and 8: min ; max",A100,256-32K,large,1 or 8,9,1.07 ; 1.62,1.07 ; 1.62,yes,results/a100_Rsweep_<app>_R<batch>_<actors>.csv (scripts/paper_bestR.py),
+G7g,Table and text: best batch,"per-warp / per-actor, best of batch 1 and 8: min ; max",GH200,256-32K,large,1 or 8,9,1.39 ; 1.48,1.39 ; 1.48,yes,"results/h200b_R1_*, h200b_R8_* and h200b_<bf|pm|tm>_*",
+G8a,Table and text: best batch,"per-CTA / per-actor, best of batch 1 and 8: min ; max",A100,256-32K,large,1 or 8,9,1.14 ; 1.59,1.14 ; 1.59,yes,results/a100_Rsweep_<app>_R<batch>_<actors>.csv (scripts/paper_bestR.py),
+G8g,Table and text: best batch,"per-CTA / per-actor, best of batch 1 and 8: min ; max",GH200,256-32K,large,1 or 8,9,1.38 ; 1.44,1.38 ; 1.44,yes,"results/h200b_R1_*, h200b_R8_* and h200b_<bf|pm|tm>_*",
+G9,At scale (qualitative statement),shared / per-actor up to 16K: min ; max,GH200,256-16K,mid,8,9,0.61 ; 0.65,0.61 ; 0.65,yes,"results/h200b_scale_*, h200c_scale_*",
+G10,At scale (qualitative statement),shared / per-actor at 131K: min ; max,GH200,131072,mid,8,9,0.76 ; 0.77,0.76 ; 0.77,yes,as G9,
+G11,not in the current text,warp / thread sender at 256 ; 131K,GH200,256;131K,mid,8,9,1.4 ; 1.0,1.4 ; 1.0,yes,as G9,
+G12,At scale and table,best overall: time at 131K / time at 32K,GH200,32K-131K,mid,8,9,2.4,2.4,yes,as G9,
+X1,Table: best batch,"per-warp ; per-CTA over per-actor, each at its best batch",SimX,256,large,1 or 8,,,1.69 ; 2.1,,paper/sections/receive.tex (co-authors),not recomputed here: batch-one SimX runs are not in all_runs.zip; consistent with the default ratios 1.28 ; 1.56 divided by the batch-one gain 0.76 (receive.tex)

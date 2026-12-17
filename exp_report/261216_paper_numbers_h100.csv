@@ -1,0 +1,19 @@
+quantity,actors,inputs,value,apps,"source (origin/h100-paper, results/)"
+SPSC / per-actor,256,large,11.66,9,h100_paper_<app>_256.csv
+per-warp / per-actor,256,large,0.59,9,h100_paper_<app>_256.csv
+per-CTA / per-actor,256,large,0.60,9,h100_paper_<app>_256.csv
+warp / thread sender,256,large,1.46,9,h100_paper_<app>_256.csv
+CTA / thread sender,256,large,1.04,9,h100_paper_<app>_256.csv
+"per-warp / per-actor, better of batch 1 and 8",256,large,1.40,9,"h100_Rsweep_<app>_R{1,8}_256.csv"
+"per-CTA / per-actor, better of batch 1 and 8",256,large,1.40,9,"h100_Rsweep_<app>_R{1,8}_256.csv"
+"per-warp / per-actor, batch 8",256,mid,0.61,9,h100_Rsweep_<app>_R8_256.csv
+"per-warp / per-actor, better of batch 1 and 8",4096,large,1.39,9,"h100_Rsweep_<app>_R{1,8}_4096.csv"
+"per-CTA / per-actor, better of batch 1 and 8",4096,large,1.39,9,"h100_Rsweep_<app>_R{1,8}_4096.csv"
+"per-warp / per-actor, batch 8",4096,mid,0.61,9,h100_Rsweep_<app>_R8_4096.csv
+"per-warp / per-actor, better of batch 1 and 8",32768,large,1.44,9,"h100_Rsweep_<app>_R{1,8}_32768.csv"
+"per-CTA / per-actor, better of batch 1 and 8",32768,large,1.37,9,"h100_Rsweep_<app>_R{1,8}_32768.csv"
+"per-warp / per-actor, batch 8",32768,mid,0.76,9,h100_Rsweep_<app>_R8_32768.csv
+drain vote / batch 1,4096+32768,mid,1.056,9,h100_thr_cu135.csv
+"batch 8 / batch 1, per-actor",4096+32768,mid,1.974,9,h100_thr_cu135.csv
+time at 131K / 32K actors,32768->131072,mid,2.791,9,h100_scale9.csv
+"time at 131K / 32K actors, without ts",32768->131072,mid,2.782,8,h100_scale9.csv

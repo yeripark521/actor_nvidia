@@ -1,0 +1,4 @@
+==PROF== Connected to process 202990 (/net/netscratch/ypark449/01_git/actor_nvidia/build/grow_a100f1/fgc_o1s0e1)
+==ERROR== ERR_NVGPUCTRPERM - The user does not have permission to access NVIDIA GPU Performance Counters on the target device 0. For instructions on enabling permissions and to get more information see https://developer.nvidia.com/ERR_NVGPUCTRPERM
+o1s0e1,pm,512x2x32,32768,16,0,PASS,22651904
+==PROF== Disconnected from process 202990
