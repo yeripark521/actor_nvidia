@@ -2,7 +2,7 @@
 """Summaries of results/h100_thr.csv and results/h100_scale6.csv: geomean over apps of per-app median times.
 Only PASS rows enter medians; every other row is listed. An app enters a ratio only if both sides have PASS rows
 at every machine size pooled."""
-import csv, math, statistics as st, sys
+import os, csv, math, statistics as st, sys
 from collections import defaultdict
 gm = lambda v: math.exp(sum(map(math.log, v)) / len(v)) if v else float("nan")
 
@@ -13,9 +13,9 @@ def load(path, key):
         med[(r[key], r['app'], int(r['actors']))].append(int(r['ns']))
     return {k: st.median(v) for k, v in med.items()}, bad
 
-m, bad = load('results/h100_thr.csv', 'variant')
+TH = os.environ.get('THR', 'results/h100_thr.csv'); m, bad = load(TH, 'variant')
 apps = sorted({k[1] for k in m}, key='hs ig rp ps pl ts bf pm tm'.split().index)
-print('## h100_thr.csv (o1s0e1, mid input; per-app median ns, 3 reps)\n')
+print(f'## {TH} (o1s0e1, mid input; per-app median ns, 3 reps)\n')
 print('| app | actors | R1 | R8 | T16 | R8/R1 | T16/R1 |\n|---|---|---|---|---|---|---|')
 for a in apps:
     for n in (4096, 32768):
