@@ -1,7 +1,7 @@
 ## Run status
 
 - 256 actors: PASS 2916
-- 64 actors: PASS 648
+- 64 actors: PASS 864
 
 ## IV-A Overview (256 actors, large inputs)
 
@@ -57,12 +57,12 @@ Best 5 designs, geomean time vs `o1s0e1`: `o2s0e1` 0.59, `o3s0e1` 0.59, `o2s0e2`
 | Option | 64 | 256 |
 |---|---|---|
 | per-actor / thread / global (`o1s0e1`) | 1.00 | 1.00 |
-| SPSC queues | 5.97 | 11.43 |
-| per-warp queues | 0.67 | 0.59 |
-| per-CTA queues | 0.62 | 0.59 |
-| warp senders | 1.41 | 1.50 |
-| CTA senders | 0.98 | 1.04 |
-| done markers | 1.12 | 1.16 |
+| SPSC queues | 6.66 | 11.43 |
+| per-warp queues | 0.66 | 0.59 |
+| per-CTA queues | 0.63 | 0.59 |
+| warp senders | 1.49 | 1.50 |
+| CTA senders | 1.02 | 1.04 |
+| done markers | 1.09 | 1.16 |
 | per-CTA counters | 1.00 | 1.00 |
 
 ## V-A Input size (256 actors): time vs `o1s0e1` at the same point
@@ -82,9 +82,9 @@ Best 5 designs, geomean time vs `o1s0e1`: `o2s0e1` 0.59, `o3s0e1` 0.59, `o2s0e2`
 
 | Design | 64 | 256 | 4096 | 32768 |
 |---|---|---|---|---|
-| `o1s0e1` | 1.00 (3) | 1.11 (3) | - (0) | - (0) |
-| `o2s0e1` | 1.00 (3) | 1.06 (3) | - (0) | - (0) |
-| `o3s0e1` | 1.00 (3) | 1.07 (3) | - (0) | - (0) |
+| `o1s0e1` | 1.00 (4) | 1.12 (4) | - (0) | - (0) |
+| `o2s0e1` | 1.00 (4) | 1.07 (4) | - (0) | - (0) |
+| `o3s0e1` | 1.00 (4) | 1.07 (4) | - (0) | - (0) |
 
 ## V-C Machine shape (analog: CTA size at a fixed actor count; large inputs)
 
@@ -92,13 +92,13 @@ CTAs x threads. First four columns: 256 actors; last two: 64 actors.
 
 | | 8 x 32 | 4 x 64 (main) | 2 x 128 | 1 x 256 | 2 x 32 | 1 x 64 (main) |
 |---|---|---|---|---|---|---|
-| `o1s0e1` run time vs main shape | 0.98 | 1.00 | 1.05 | 1.05 | 1.03 | 1.00 |
-| SPSC queues (vs `o1s0e1`) | 12.58 | 11.43 | 12.73 | 13.79 | 5.72 | 5.97 |
-| per-warp queues (vs `o1s0e1`) | 0.66 | 0.59 | 0.63 | 0.64 | 0.67 | 0.67 |
-| per-CTA queues (vs `o1s0e1`) | 0.57 | 0.59 | 0.62 | 0.67 | 0.59 | 0.62 |
-| warp senders (vs `o1s0e1`) | 1.55 | 1.50 | 1.47 | 1.39 | 1.46 | 1.41 |
-| CTA senders (vs `o1s0e1`) | 0.98 | 1.04 | 1.05 | 1.06 | 0.95 | 0.98 |
-| done markers (vs `o1s0e1`) | 1.35 | 1.16 | 1.35 | 1.35 | 1.11 | 1.12 |
+| `o1s0e1` run time vs main shape | 0.98 | 1.00 | 1.04 | 1.04 | 1.03 | 1.00 |
+| SPSC queues (vs `o1s0e1`) | 13.70 | 11.43 | 13.84 | 15.17 | 6.37 | 6.66 |
+| per-warp queues (vs `o1s0e1`) | 0.65 | 0.59 | 0.61 | 0.63 | 0.67 | 0.66 |
+| per-CTA queues (vs `o1s0e1`) | 0.59 | 0.59 | 0.63 | 0.67 | 0.61 | 0.63 |
+| warp senders (vs `o1s0e1`) | 1.69 | 1.50 | 1.60 | 1.48 | 1.60 | 1.49 |
+| CTA senders (vs `o1s0e1`) | 1.02 | 1.04 | 1.09 | 1.10 | 1.00 | 1.02 |
+| done markers (vs `o1s0e1`) | 1.27 | 1.16 | 1.27 | 1.27 | 1.09 | 1.09 |
 | per-CTA counters (vs `o1s0e1`) | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
 
 ## VI-A Receive batch R (large inputs, geomean time vs R = 8 of the same design)
@@ -108,7 +108,7 @@ CTAs x threads. First four columns: 256 actors; last two: 64 actors.
 | 256 | `o1s0e1` | - | - | - | - | - |
 | 256 | `o2s0e1` | - | - | - | - | - |
 | 256 | `o3s0e1` | - | - | - | - | - |
-| 256 | `o0s2e1` | 0.73 | 0.90 | 0.99 | 1.00 | 1.00 |
+| 256 | `o0s2e1` | 0.74 | 0.90 | 0.99 | 1.00 | 1.00 |
 | 4096 | `o1s0e1` | - | - | - | - | - |
 | 4096 | `o2s0e1` | - | - | - | - | - |
 | 4096 | `o3s0e1` | - | - | - | - | - |
@@ -130,37 +130,38 @@ CTAs x threads. First four columns: 256 actors; last two: 64 actors.
 |---|---|---|---|
 | thread | 0.51 | - | - |
 | warp | 0.84 | - | - |
-| CTA | 0.63 | - | - |
+| CTA | 0.62 | - | - |
 
 ## IV-B Time per runtime step, `o1s0e1` (256 actors, large; % of thread time)
 
 | App | loop+term+done | main loop | claim | publish | receive | handler |
 |---|---|---|---|---|---|---|
+| hs | 46 | 2 | 4 | 14 | 33 | 2 |
 | tm | 48 | 12 | 2 | 9 | 28 | 1 |
 | pm | 55 | 3 | 6 | 5 | 30 | 1 |
 | bf | 41 | 14 | 3 | 10 | 30 | 2 |
-| mean | 48 | 9 | 4 | 8 | 29 | 1 |
+| mean | 47 | 8 | 4 | 10 | 30 | 1 |
 
 ## IV-C Step split of each design (thread time, relative to the total of `o1s0e1` = 100, mean over apps)
 
 | Design | loop+term+done | main loop | claim | publish | receive | handler | total |
 |---|---|---|---|---|---|---|---|
-| `o0s0e1` | 36 | 9 | 3 | 8 | 1382 | 1 | 1439 |
-| `o1s0e1` | 48 | 9 | 4 | 8 | 29 | 1 | 100 |
-| `o2s0e1` | 17 | 8 | 3 | 8 | 28 | 1 | 65 |
-| `o3s0e1` | 13 | 8 | 3 | 8 | 28 | 1 | 61 |
-| `o0s1e1` | 13 | 9 | 50 | 8 | 149 | 1 | 229 |
-| `o1s1e1` | 36 | 9 | 62 | 8 | 30 | 1 | 146 |
-| `o2s1e1` | 12 | 9 | 20 | 8 | 25 | 1 | 75 |
-| `o3s1e1` | 13 | 9 | 12 | 8 | 25 | 1 | 68 |
-| `o0s2e1` | 26 | 8 | 14 | 9 | 94 | 1 | 153 |
-| `o1s2e1` | 42 | 9 | 15 | 9 | 28 | 1 | 104 |
-| `o2s2e1` | 13 | 8 | 12 | 8 | 24 | 1 | 67 |
-| `o3s2e1` | 13 | 8 | 12 | 8 | 25 | 1 | 67 |
-| `o1s0e0` | 61 | 10 | 6 | 16 | 42 | 1 | 136 |
-| `o1s0e2` | 50 | 8 | 4 | 8 | 29 | 1 | 101 |
+| `o0s0e1` | 31 | 7 | 3 | 9 | 1493 | 1 | 1545 |
+| `o1s0e1` | 47 | 8 | 4 | 10 | 30 | 1 | 100 |
+| `o2s0e1` | 16 | 6 | 3 | 9 | 27 | 1 | 63 |
+| `o3s0e1` | 14 | 6 | 3 | 9 | 27 | 1 | 61 |
+| `o0s1e1` | 11 | 7 | 56 | 10 | 164 | 1 | 250 |
+| `o1s1e1` | 38 | 8 | 67 | 10 | 33 | 1 | 157 |
+| `o2s1e1` | 13 | 7 | 21 | 9 | 26 | 1 | 78 |
+| `o3s1e1` | 14 | 7 | 13 | 9 | 26 | 1 | 70 |
+| `o0s2e1` | 25 | 7 | 15 | 10 | 103 | 1 | 161 |
+| `o1s2e1` | 44 | 7 | 16 | 10 | 29 | 1 | 108 |
+| `o2s2e1` | 14 | 7 | 12 | 9 | 25 | 1 | 69 |
+| `o3s2e1` | 14 | 7 | 12 | 9 | 25 | 1 | 68 |
+| `o1s0e0` | 58 | 8 | 5 | 15 | 40 | 1 | 128 |
+| `o1s0e2` | 49 | 7 | 4 | 10 | 30 | 1 | 101 |
 
-Instrumented / plain wall time: geomean 1.08 (42 points).
+Instrumented / plain wall time: geomean 1.08 (56 points).
 
 ## IV-A Run time against warp instructions (Nsight Compute, 256 actors, mid input; 36 designs per app)
 
