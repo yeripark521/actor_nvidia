@@ -1,8 +1,8 @@
 # Fine-grained actor messaging on NVIDIA GPUs: H100 experiments
 
 CUDA port of the actor-messaging runtime and the nine irregular applications studied in the paper, with the H100 raw
-results and the scripts that produced them. The source code (`src/`) is the same as on the A100 branch `a100-full-sweep`,
-which also holds the scripts that compute the paper's numbers for both GPUs.
+results and the scripts that produced them. The source code (`src/`) is the same as on the A100 branch `a100-sweep`,
+which also holds the scripts that compute the paper's numbers for both GPUs. The branch `main` holds both.
 
 The H100 of the paper is an **H100 80GB HBM3 (SXM5, 132 SMs, 50 MB L2)**. Some older files were measured on an H100 PCIe
 (114 SMs) and are not used in the paper; see "Which files the paper uses" below.
@@ -77,7 +77,7 @@ copies can share a multi-GPU allocation with one GPU each (see the header of the
 
 - `python3 scripts/paper.py` with `GPUP=h100 PROFDIR=h100_prof` writes the H100 tables (`exp_report/h100_tables.md`).
 - The paper's H100 numbers are computed on the A100 branch: `python3 scripts/paper_h100.py` there reads this branch's
-  results with `git show origin/h100-paper:...` and writes `exp_report/261216_paper_numbers_h100.csv`.
+  results with `git show origin/h100-sweep:...` (on `main` it reads `results/` directly) and writes `exp_report/261216_paper_numbers_h100.csv`.
 - Time is the median of the passing repetitions; a ratio is computed per application and then averaged with the geometric
   mean over the nine applications.
 
@@ -88,6 +88,6 @@ copies can share a multi-GPU allocation with one GPU each (see the header of the
 | `h100_paper_*`, `h100_Rsweep_*`, `h100_scale9.csv`, `h100_<bf,pm,tm>_scale_*`, `h100_thr_cu135.csv` | H100 80GB HBM3 (SXM) | yes |
 | `h100d10_*` | H100 80GB HBM3, newer driver (615.71.10), partial rerun | no (per-cell times within 3% of the main runs; `exp_report/261216_H100_THR_SCALE.md`) |
 | `h100_256.csv`, `h100_4096.csv`, `h100_32768.csv`, `h100_R{1,8}_*`, `h100_scale_{1024,16384,131072}.csv`, `h100_rp_q1024_256.csv` | H100 PCIe | no |
-| `a100_*`, `h200*`, `gh200*` | other GPUs (copies from earlier work) | no; the A100 data of the paper are on `a100-full-sweep` |
+| `a100_*`, `h200*`, `gh200*` | other GPUs (copies from earlier work) | no; the A100 data of the paper are on `a100-sweep` |
 
 The GPU of every run is in the first column of each CSV (`h100_thr_*.csv` has no GPU column; it was measured on the SXM).
