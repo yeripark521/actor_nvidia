@@ -2,7 +2,7 @@
 
 CUDA port of the actor-messaging runtime and the nine irregular applications studied in the paper. This branch holds the
 code, the A100 raw results, and the scripts that regenerate every A100 number of the "Real GPUs" section (V-D) and the
-NVIDIA paragraph of the receive-batch section (VI-A). The H100 runs are on the branch `h100-paper`.
+NVIDIA paragraph of the receive-batch section (VI-A). The H100 runs are on the branch `h100-sweep`; the branch `main` holds both.
 
 ## Contents
 
@@ -84,7 +84,7 @@ queues grow with the square of the actor count).
 python3 scripts/paper_numbers.py      # every number of V-D, checked against the text -> exp_report/261216_paper_numbers.csv
 python3 scripts/paper_bestR.py        # A100 best-batch ratios and batch 1 / batch 8 (VI-A)
 python3 scripts/paper_vote.py         # drain vote
-python3 scripts/paper_h100.py         # H100 column; reads branch origin/h100-paper with git show, nothing to check out
+python3 scripts/paper_h100.py         # H100 column; reads origin/h100-sweep with git show, nothing to check out
 python3 scripts/paper.py              # tables of the longer draft, including the log-log R² from the Nsight data
 ```
 

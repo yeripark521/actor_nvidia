@@ -73,7 +73,7 @@ column is kept here for reference.
 ## Update: the GH200 column is replaced by the H100 (2026-12-16)
 
 `paper/sections/gpu.tex` now reports an H100 (80 GB SXM, 132 SMs, 50 MB L2) instead of the GH200 (edit not yet committed).
-Source: branch `origin/h100-paper`; recompute with `python3 scripts/paper_h100.py`, which writes
+Source: branch `h100-sweep` (formerly `h100-paper`); recompute with `python3 scripts/paper_h100.py`, which writes
 `261216_paper_numbers_h100.csv`. **The GH200 values in the rest of this report and in `261216_paper_numbers.csv` are no longer
 printed in the paper.**
 

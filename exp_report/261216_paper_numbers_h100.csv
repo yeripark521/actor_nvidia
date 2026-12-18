@@ -1,4 +1,4 @@
-quantity,actors,inputs,value,apps,"source (origin/h100-paper, results/)"
+quantity,actors,inputs,value,apps,source (results/ or origin/h100-sweep)
 SPSC / per-actor,256,large,11.66,9,h100_paper_<app>_256.csv
 per-warp / per-actor,256,large,0.59,9,h100_paper_<app>_256.csv
 per-CTA / per-actor,256,large,0.60,9,h100_paper_<app>_256.csv

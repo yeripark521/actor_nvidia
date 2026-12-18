@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-# The H100 column of the "Real GPUs" table (same definitions as paper_fig_gpu.py). Reads the raw CSVs from the
-# origin/h100-paper branch with `git show`, so nothing has to be checked out; writes exp_report/261216_paper_numbers_h100.csv.
+# The H100 column of the "Real GPUs" table (same definitions as paper_fig_gpu.py). Reads the raw CSVs from results/ when they
+# are there (branch main), otherwise from the h100-sweep branch with `git show` (env H100_REF, default origin/h100-sweep);
+# writes exp_report/261216_paper_numbers_h100.csv.
 import csv, io, os, statistics, subprocess, collections
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 exec(open('scripts/paper_fig_gpu.py').read().split('S, T = simx()')[0])
-REF = os.environ.get('H100_REF', 'origin/h100-paper')
-def rows(name): return csv.DictReader(io.StringIO(subprocess.check_output(['git', 'show', f'{REF}:results/{name}'], text=True)))
+REF = os.environ.get('H100_REF', 'origin/h100-sweep')
+def rows(name):
+    if os.path.exists(f'results/{name}'): return csv.DictReader(open(f'results/{name}'))
+    return csv.DictReader(io.StringIO(subprocess.check_output(['git', 'show', f'{REF}:results/{name}'], text=True)))
 def med(names, key=lambda x: (x['app'], int(x['size']), x['design'])):
     t = collections.defaultdict(list)
     for n in names:
@@ -31,5 +34,5 @@ s = med(['h100_scale9.csv'], lambda x: (x['app'], int(x['actors'])))
 for apps, q in ((APPS, 'time at 131K / 32K actors'), ([a for a in APPS if a != 'ts'], 'time at 131K / 32K actors, without ts')):
     add(q, '32768->131072', 'mid', f'{gm(s[(a, 131072)] / s[(a, 32768)] for a in apps):.3f}', len(apps), 'h100_scale9.csv')
 w = csv.writer(open('exp_report/261216_paper_numbers_h100.csv', 'w'), lineterminator='\n')
-w.writerow(('quantity', 'actors', 'inputs', 'value', 'apps', 'source (origin/h100-paper, results/)')); w.writerows(out)
+w.writerow(('quantity', 'actors', 'inputs', 'value', 'apps', 'source (results/ or origin/h100-sweep)')); w.writerows(out)
 for r in out: print(*r[:5], sep=' | ')
