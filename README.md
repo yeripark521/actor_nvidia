@@ -23,7 +23,7 @@ GPUs of the paper:
 | `src/` | The runtime (`fgc_actor.cuh`, `fgc_actor_args.h`) and the nine applications with host-side checks (`fgc_apps.cu`) |
 | `scripts/` | Build, run and analysis scripts (bash and Python 3, standard library only) |
 | `results/` | Raw results: one CSV line per run (prefix `a100*` or `grow*_a100phx_` for the A100, `h100*` for the H100), plus Nsight Compute exports |
-| `exp_report/` | Reports written during the study. `261216_PAPER_NUMBERS.md` and `261216_paper_numbers.csv` check every printed number against the data |
+| `exp_report/` | `261216_PAPER_NUMBERS.md` and `261216_paper_numbers*.csv`: every printed number checked against the data, with its source. `261211_REPORT.md`: the A100 study report (active-lane counts used by `paper_numbers.py`). Other reports are on the `a100-sweep` and `h100-sweep` branches |
 | `lanes/` | Line-tagged build used to count active lanes per runtime step |
 
 ## Requirements
