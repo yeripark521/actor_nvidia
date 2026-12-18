@@ -85,6 +85,7 @@ python3 scripts/paper_numbers.py      # every number of V-D, checked against the
 python3 scripts/paper_bestR.py        # A100 best-batch ratios and batch 1 / batch 8 (VI-A)
 python3 scripts/paper_vote.py         # drain vote
 python3 scripts/paper_h100.py         # H100 column; reads origin/h100-sweep with git show, nothing to check out
+python3 scripts/paper_fig_h100.py     # H100 heatmap (Fig. in V-D), also from origin/h100-sweep -> paper/figures/gpu_heatmap.tex
 python3 scripts/paper.py              # tables of the longer draft, including the log-log R² from the Nsight data
 ```
 
