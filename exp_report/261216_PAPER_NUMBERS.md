@@ -5,6 +5,34 @@ the raw results. **46 rows are compared with a printed value and all agree** at 
 the longer draft (`147c02d`) and are no longer printed; the `location` column says which. Results of the pending GPU jobs (last
 section) are not included yet.
 
+## The paper as of 2026-12-18 (`nvidia_actor_paper`, uncommitted working tree)
+
+Every A100 and H100 number now printed in `sections/gpu.tex`, `sections/receive.tex` and `tables/gpu_ratios.tex` (the table
+`gpu.tex` now inputs) agrees with the data at the printed precision.
+
+| Where | Printed | Data | Source |
+|---|---|---|---|
+| table, batch 8, 256 actors: SPSC / per-warp / per-CTA over per-actor | A100 13.5 / 0.59 / 0.63; H100 11.7 / 0.59 / 0.60 | 13.50 / 0.59 / 0.63; 11.66 / 0.59 / 0.60 | `a100_paper_*_256`, `h100_paper_*_256` |
+| table, warp / CTA over thread sender | A100 1.60 / 1.05; H100 1.46 / 1.04 | same | as above |
+| table, 128K / 32K, caption "over nine applications" | A100 4.9; H100 2.8 | 4.94 (9 apps, `ts` register-capped); 2.79 (9 apps) | `violet2` + `a100_rr48_*`; `h100_scale9.csv` |
+| receive.tex, best batch, per-warp / per-actor | A100 1.41–1.46; H100 1.39–1.44 | 1.41 / 1.46 / 1.46; 1.40 / 1.39 / 1.44 | `a100phx_bestR_17271019.csv`; `h100_Rsweep_*` |
+| receive.tex, best batch, per-CTA / per-actor | A100 1.45–1.57; H100 1.37–1.40 | 1.50 / 1.57 / 1.45; 1.40 / 1.39 / 1.37 | as above |
+| receive.tex, per-actor batch 1 / batch 8 (A100 and H100 together) | 0.43–0.64 | A100 0.46–0.64, H100 0.43–0.53 | as above |
+| receive.tex, shared queues batch 1 / batch 8 (together) | 1.3–1.8 | A100 1.28–1.82, H100 1.32–1.81 | as above |
+| receive.tex, drain vote / batch 1 | A100 0.98; H100 1.06 | 0.98; 1.056 | `thr*.csv`; `h100_thr_cu135.csv` |
+| gpu.tex, baseline slowest | 27 of 27 cells, both GPUs | A100 27/27, H100 27/27 | `*_paper_*_256` |
+| gpu.tex, thread senders fastest with the shared topologies | both GPUs | A100 3/3, H100 3/3 topologies | as above |
+| gpu.tex, per-CTA vs global counters similar | both GPUs | A100 0.93 / 1.00 / 1.00, H100 1.00 / 1.00 / 1.00 | as above |
+| gpu.tex, Spearman rank correlation of the 36 geomeans | 0.99 | 0.988 | as above |
+| gpu.tex, best SimX design vs baseline on the H100 | about 15x | 15.0 (fastest on the H100: `o2s0e1`, 25.3) | as above |
+| gpu.tex, H100 keeps more of the shared-queue advantage at scale | qualitative | per-warp / per-actor at 131K: H100 0.74, A100 0.79–0.88 | `h100_scale_131072` + `h100_<bf,pm,tm>_scale_131072` |
+| gpu.tex, 131K explanation | L2 hit 90–94% → 71–76%, memory-dependency stalls ~4x, DRAM < 40% of peak | see "131K / 32K" below | `prof_grow_a100phx_17271030/` |
+
+The log-log R^2 (0.92–0.98) is from the A100 Nsight data; it was not recomputed for the H100. The 131K / 32K value printed is
+the nine-application `violet2` value (4.94); the repeats (4.1–4.2) cover eight applications and are not printed. A Phoenix job
+that measures all nine in one run (`ts` from a `-maxrregcount=48` build) is pending: job 17295696,
+`scripts/job_grow9_phx.sbatch`, `results/grow9_a100phx_17295696.csv`.
+
 ## All three GPUs side by side (2026-12-17)
 
 Same definitions for every column. Geometric means over the nine applications. The paper prints SimX, A100 and H100; the GH200
@@ -78,8 +106,8 @@ longer used.
 | W4 | per-actor, batch 1 / batch 8 (min ; max) | 0.43 ; 0.58 | **0.46 ; 0.64** | 0.45 ; 0.62 | 0.46 ; 0.66 | |
 | W5 | shared queues, batch 1 / batch 8 (min ; max) | 1.27 ; 1.84 | **1.28 ; 1.82** | 1.33 ; 1.78 | 1.26 ; 1.79 | |
 
-Printed values that change: the table's A100 best-batch cells (1.07–1.62, 1.14–1.59 → 1.41–1.46, 1.45–1.57) and the text's
-per-actor batch 1 / batch 8 (0.43–0.58 → 0.46–0.64). Shared queues 1.3–1.8 still holds.
+Applied in the paper on 2026-12-18: best batch 1.41–1.46 and 1.45–1.57 (`receive.tex`); per-actor batch 1 / batch 8, which the
+text gives for the A100 and H100 together, 0.43–0.58 → 0.43–0.64 (H100 0.43–0.53). Shared queues 1.3–1.8 still holds.
 
 **Why the first sweep is discarded**
 
@@ -137,7 +165,7 @@ kernel each under the profiler, clocks locked):
 (`h100_scale_*`, `h100_32768.csv`), grows 3.3x; the A100 on the same five apps 4.6x. The growth follows the memory system:
 A100 PCIe (1.56 TB/s, 40 MB L2) 4.1–4.9x, H100 PCIe (2.0 TB/s, 50 MB) 3.3x, H100 SXM (3.35 TB/s, 50 MB) 2.8x.
 
-**What can be written:** at 131K actors the actors' state no longer fits in the L2 on either GPU (hit rate about 95% → 75%),
+**What can be written** (in `gpu.tex` since 2026-12-18, in place of "future work"): at 131K actors the actors' state no longer fits in the L2 on either GPU (hit rate about 95% → 75%),
 and the runtime becomes bound by memory latency (memory-wait stalls per instruction about 4x). The A100 has the smallest L2
 and the slowest memory of the three GPUs and grows most. **What is not established:** how the stall time divides between L2
 capacity, DRAM latency and SM count. DRAM bandwidth is not saturated on the A100 (14–36% of peak), so the order by bandwidth
@@ -207,7 +235,7 @@ Other printed values: baseline slowest in 27 of 27 (application, input) cells; l
 5. **GH200 random permutation at the default batch** (256, 4K, 32K actors) was run before the REPLY-queue size fix. Replacing those
    rows with fixed runs where available moved the checked ratios by at most 0.01. Full rerun: job 254738.
 6. **32K actors on the A100 varies between runs:** per-warp / per-actor is 0.79–0.98 over seven runs (median 0.90).
-7. **Growth from 32K to 131K actors** (4.9x on the A100 in one run, 4.1–4.2x in three repeats; 2.4x on the GH200). Hardware
+7. **Growth from 32K to 131K actors** (4.9x on the A100 over nine applications, as printed; 4.1–4.2x in three repeats over eight; 2.4x on the GH200). Hardware
    counters on a Phoenix A100 show the actors' state no longer fits in the L2 at 131K and the runs become bound by memory latency;
    see "131K / 32K: why the A100 grows more than the H100". Smaller queues that fit in the L2 cache did not remove it. The two means cover different application sets (8 and 9).
 8. The A100 data come from more than one node (`violet2`, `frozone2`) and two CUDA versions (13.4, 13.5).
