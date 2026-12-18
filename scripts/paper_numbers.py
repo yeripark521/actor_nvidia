@@ -17,7 +17,7 @@ def run(script, *args):
     return g, buf.getvalue()
 
 F, _ = run('scripts/paper_fig_gpu.py')     # also rewrites the two figures
-H, _ = run('scripts/paper_gh200.py')
+H = run('scripts/paper_gh200.py')[0] if os.path.exists('results/h200b_256.csv') else None   # GH200 data are not on main
 B, _ = run('scripts/paper_bestR.py')
 _, report = run('scripts/paper.py')
 
@@ -74,7 +74,7 @@ row('W3', 'What changes', 'per-warp ; per-CTA over per-actor', 'SimX', [rel(S[25
 t = B['t']; SWEEP = 'results/a100phx_bestR_17271019.csv (scripts/paper_bestR.py)'
 def batch_ratio(o, n): return gm(t[(a, 1, n, LARGE[a], f'o{o}s0e1')] / t[(a, 8, n, LARGE[a], f'o{o}s0e1')] for a in APPS)
 one = {o: [batch_ratio(o, n) for n in (256, 4096, 32768)] for o in (1, 2, 3)}
-row('W4', 'What changes', 'per-actor, batch 1 / batch 8: min ; max over 256, 4K, 32K', 'A100', [min(one[1]), max(one[1])], ['0.43', '0.58'], '256-32K', 'large', '1 vs 8', 9, SWEEP)
+row('W4', 'What changes', 'per-actor, batch 1 / batch 8: min ; max over 256, 4K, 32K', 'A100', [min(one[1]), max(one[1])], ['0.46', '0.64'], '256-32K', 'large', '1 vs 8', 9, SWEEP)
 shared = one[2] + one[3]
 row('W5', 'What changes', 'shared queues, batch 1 / batch 8: min ; max', 'A100', [min(shared), max(shared)], ['1.3', '1.8'], '256-32K', 'large', '1 vs 8', 9, SWEEP)
 def best(o, n, batches):
@@ -115,7 +115,7 @@ row('V5', 'Drain vote', 'BFS with vote / per-warp queues', 'A100', [va[('T16', '
 row('V6', 'Drain vote', 'vote / batch 8 at 131K: bf ; tm (near 1 = no help)', 'A100', [va[('T16', a, 131072, BEST)] / va[('R8', a, 131072, BEST)] for a in ('bf', 'tm')], [], 131072, 'mid', apps=2, source=V, note='text: "does not help"')
 gh = vote(('h200b_thr.csv', 'h200b_thr_new3.csv'))
 n_gh = len({k[1] for k in gh})
-row('V7', 'Table (GH200)', 'per-actor over batch one: without vote ; with vote', 'GH200', [over(gh, 'R8', 'R1')[1], over(gh, 'T16', 'R1')[1]], ['2.04', '1.03'] if n_gh == 6 else [], '4K,32K', 'mid', apps=n_gh, source='results/h200b_thr.csv (+ h200b_thr_new3.csv)', note='' if n_gh == 9 else 'bf, pm, tm pending: job 254733')
+if n_gh: row('V7', 'Table (GH200)', 'per-actor over batch one: without vote ; with vote', 'GH200', [over(gh, 'R8', 'R1')[1], over(gh, 'T16', 'R1')[1]], ['2.04', '1.03'] if n_gh == 6 else [], '4K,32K', 'mid', apps=n_gh, source='results/h200b_thr.csv (+ h200b_thr_new3.csv)', note='' if n_gh == 9 else 'bf, pm, tm pending: job 254733')
 
 # ---- beyond the simulated sizes ----------------------------------------------------
 tab = {(s, d, n): (v, c) for s, d, n, v, c in F['table']}
@@ -154,12 +154,12 @@ row('S9', 'Beyond', 'best overall: time at 32K / time at 64 actors', 'A100', [we
 v, c = weak(G, 131072, 32768)
 row('S10', 'Beyond + Table', 'best overall: time at 131K / time at 32K', 'A100', [v], ['4.9'], '32K-131K', 'mid', apps=c, source=SC, digits=1)
 
-# ---- GH200 -------------------------------------------------------------------------
-h, TH, GS = H['h'], H['T'], H['G']
-row('G1', 'A second GPU', 'cells where the baseline is slowest ; all cells', 'GH200', baseline_slowest(TH), ['27', '27'], 256, 'all', apps=9, source=GH256, digits=0)
+# ---- GH200 (skipped when its results are absent, as on main) -------------------------
+if H: h, TH, GS = H['h'], H['T'], H['G']
+if H: row('G1', 'A second GPU', 'cells where the baseline is slowest ; all cells', 'GH200', baseline_slowest(TH), ['27', '27'], 256, 'all', apps=9, source=GH256, digits=0)
 for id_, d, what, p in (('G2', 'o0s0e1', 'SPSC / per-actor', '11.6'), ('G3', 'o2s0e1', 'per-warp / per-actor', '0.60'), ('G4', 'o3s0e1', 'per-CTA / per-actor', '0.60'),
                         ('G5', 'o1s1e1', 'warp / thread sender', '1.39'), ('G6', 'o1s2e1', 'CTA / thread sender', '1.04')):
-    row(id_, 'Table (GH200)', what, 'GH200', [rel(TH, d, LARGE)[0]], [p], 256, 'large', apps=9, source=GH256, note='' if os.path.exists('results/h200d_256.csv') else 'rp rows predate the queue-size fix: job 254738')
+    if H: row(id_, 'Table (GH200)', what, 'GH200', [rel(TH, d, LARGE)[0]], [p], 256, 'large', apps=9, source=GH256, note='' if os.path.exists('results/h200d_256.csv') else 'rp rows predate the queue-size fix: job 254738')
 def two(load8, load1, o):
     out = []
     for n in (256, 4096, 32768):
@@ -167,16 +167,17 @@ def two(load8, load1, o):
         b = lambda a, q: min(x[(a, LARGE[a], f'o{q}s0e1')] for x in (t1, t8) if (a, LARGE[a], f'o{q}s0e1') in x)
         out.append(gm(b(a, o) / b(a, 1) for a in APPS))
     return [min(out), max(out)]
-for id_, o, name, pa, pg in (('G7', 2, 'per-warp', ['1.07', '1.62'], ['1.39', '1.48']), ('G8', 3, 'per-CTA', ['1.14', '1.59'], ['1.38', '1.44'])):
+for id_, o, name, pa, pg in (('G7', 2, 'per-warp', ['1.41', '1.46'], ['1.39', '1.48']), ('G8', 3, 'per-CTA', ['1.45', '1.57'], ['1.38', '1.44'])):
     row(id_ + 'a', 'Table', f'{name} / per-actor, best of batch 1 and 8: min ; max', 'A100', [min(best(o, n, (1, 8)) for n in (256, 4096, 32768)), max(best(o, n, (1, 8)) for n in (256, 4096, 32768))], pa, '256-32K', 'large', '1 or 8', 9, SWEEP)
-    row(id_ + 'g', 'Table', f'{name} / per-actor, best of batch 1 and 8: min ; max', 'GH200', two(lambda n: h(f'R8_{n}'), lambda n: h(f'R1_{n}'), o), pg, '256-32K', 'large', '1 or 8', 9, 'results/h200b_R1_*, h200b_R8_* and h200b_<bf|pm|tm>_*')
+    if H: row(id_ + 'g', 'Table', f'{name} / per-actor, best of batch 1 and 8: min ; max', 'GH200', two(lambda n: h(f'R8_{n}'), lambda n: h(f'R1_{n}'), o), pg, '256-32K', 'large', '1 or 8', 9, 'results/h200b_R1_*, h200b_R8_* and h200b_<bf|pm|tm>_*')
 def gs(d, ns): return [rel(GS[n], d, MID)[0] for n in ns]
-x = gs('o2s0e1', (256, 1024, 4096, 16384)) + gs('o3s0e1', (256, 1024, 4096, 16384))
-row('G9', 'A second GPU', 'shared / per-actor up to 16K: min ; max', 'GH200', [min(x), max(x)], ['0.61', '0.65'], '256-16K', 'mid', apps=9, source='results/h200b_scale_*, h200c_scale_*')
-x = gs('o2s0e1', (131072,)) + gs('o3s0e1', (131072,))
-row('G10', 'A second GPU', 'shared / per-actor at 131K: min ; max', 'GH200', [min(x), max(x)], ['0.76', '0.77'], 131072, 'mid', apps=9, source='as G9')
-row('G11', 'A second GPU', 'warp / thread sender at 256 ; 131K', 'GH200', gs('o1s1e1', (256, 131072)), ['1.4', '1.0'], '256;131K', 'mid', apps=9, source='as G9', digits=1)
-row('G12', 'Table', 'best overall: time at 131K / time at 32K', 'GH200', [weak(GS, 131072, 32768)[0]], ['2.4'], '32K-131K', 'mid', apps=weak(GS, 131072, 32768)[1], source='as G9', digits=1)
+if H:
+  x = gs('o2s0e1', (256, 1024, 4096, 16384)) + gs('o3s0e1', (256, 1024, 4096, 16384))
+  row('G9', 'A second GPU', 'shared / per-actor up to 16K: min ; max', 'GH200', [min(x), max(x)], ['0.61', '0.65'], '256-16K', 'mid', apps=9, source='results/h200b_scale_*, h200c_scale_*')
+  x = gs('o2s0e1', (131072,)) + gs('o3s0e1', (131072,))
+  row('G10', 'A second GPU', 'shared / per-actor at 131K: min ; max', 'GH200', [min(x), max(x)], ['0.76', '0.77'], 131072, 'mid', apps=9, source='as G9')
+  row('G11', 'A second GPU', 'warp / thread sender at 256 ; 131K', 'GH200', gs('o1s1e1', (256, 131072)), ['1.4', '1.0'], '256;131K', 'mid', apps=9, source='as G9', digits=1)
+  row('G12', 'Table', 'best overall: time at 131K / time at 32K', 'GH200', [weak(GS, 131072, 32768)[0]], ['2.4'], '32K-131K', 'mid', apps=weak(GS, 131072, 32768)[1], source='as G9', digits=1)
 
 # ---- quoted from other parts of the paper --------------------------------------------
 ROWS.append(dict(id='X1', location='', quantity='per-warp ; per-CTA over per-actor, each at its best batch', gpu='SimX', actors=256, inputs='large', batch='1 or 8', apps='',

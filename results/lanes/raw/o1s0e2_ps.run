@@ -1,5 +1,0 @@
-==PROF== Connected to process 1941960 (/net/netscratch/ypark449/01_git/actor_nvidia/bin_lanes/fgc_o1s0e2)
-==PROF== Profiling "k_ps": 0%....50%....100% - 5 passes
-o1s0e2,ps,4x2x32,256,64,0,PASS,50617344
-==PROF== Disconnected from process 1941960
-==PROF== Report: /net/netscratch/ypark449/01_git/actor_nvidia/results/lanes/raw/o1s0e2_ps.ncu-repz

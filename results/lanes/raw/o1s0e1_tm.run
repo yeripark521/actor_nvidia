@@ -1,5 +1,0 @@
-==PROF== Connected to process 1909134 (/net/netscratch/ypark449/01_git/actor_nvidia/bin_lanes/fgc_o1s0e1)
-==PROF== Profiling "k_tm": 0%....50%....100% - 5 passes
-o1s0e1,tm,4x2x32,256,64,0,PASS,34533376
-==PROF== Disconnected from process 1909134
-==PROF== Report: /net/netscratch/ypark449/01_git/actor_nvidia/results/lanes/raw/o1s0e1_tm.ncu-repz

@@ -22,7 +22,7 @@ GPUs of the paper:
 |---|---|
 | `src/` | The runtime (`fgc_actor.cuh`, `fgc_actor_args.h`) and the nine applications with host-side checks (`fgc_apps.cu`) |
 | `scripts/` | Build, run and analysis scripts (bash and Python 3, standard library only) |
-| `results/` | Raw results: one CSV line per run (prefix `a100*` or `grow*_a100phx_` for the A100, `h100*` for the H100), plus Nsight Compute exports |
+| `results/` | The raw results the paper uses (476 files): one CSV line per run (prefix `a100*` for the A100, `h100*` for the H100), plus Nsight Compute exports. All other runs are on the `a100-sweep` and `h100-sweep` branches |
 | `exp_report/` | `261216_PAPER_NUMBERS.md` and `261216_paper_numbers*.csv`: every printed number checked against the data, with its source. `261211_REPORT.md`: the A100 study report (active-lane counts used by `paper_numbers.py`). Other reports are on the `a100-sweep` and `h100-sweep` branches |
 | `lanes/` | Line-tagged build used to count active lanes per runtime step |
 
@@ -81,30 +81,26 @@ that line if you do not want commits.
 
 | Paper item | Run script | Output in `results/` |
 |---|---|---|
-| Heatmap, table rows at 256 actors (batch 8), baseline-slowest and sender/counter trends | `scripts/job_paper256.sh` (binaries in `build/new3`) | `a100_paper_<app>_256.csv` |
+| Table rows at 256 actors (batch 8), baseline-slowest and sender/counter trends, rank correlation with the H100 | `scripts/job_paper256.sh` (binaries in `build/new3`) | `a100_paper_<app>_256.csv` |
 | Runtime against warp instructions (log-log R²) | `scripts/profile_all.sh` (Nsight Compute, 36 designs) | `prof/`, `prof_new3/` |
-| Shared-queue advantage by actor count ("At scale"), 64 actors to 131K | `scripts/run_a100.sh` (hs ig rp ps pl ts), `scripts/job_new3.sbatch` (bf pm tm, `APP=bf` etc.), `scripts/run_rpfix.sh` (rp) | `a100_{4096,32768}.csv`, `a100_scale_*.csv`, `a100_<app>_*.csv`, `a100_rpfix_*.csv` |
+| Shared-queue advantage by actor count ("At scale"), 64 actors to 131K; done markers at scale | `scripts/run_a100.sh` (hs ig rp ps pl ts), `scripts/job_new3.sbatch` (bf pm tm, `APP=bf` etc.), `scripts/run_rpfix.sh` (rp), 64 actors from `scripts/job_paper.sh`, done markers from `scripts/job_done.sbatch`; 32K repeats from `scripts/job_repro.sbatch` (`-w frozone2`) and `TAG=a100 scripts/job_var.sbatch` | `a100_{4096,32768}.csv`, `a100_scale_*.csv`, `a100_<app>_*.csv`, `a100_rpfix_*.csv`, `a100_paper_<app>_64.csv`, `a100_done.csv`, `a100_repro_frozone2_R8_32768_*.csv`, `var_a100.csv` |
 | 131K / 32K, nine applications (`ts` register-capped) | `scripts/run_a100_rr48.sh` | `a100_rr48_32768.csv`, `a100_rr48_scale_131072.csv` |
-| 131K / 32K, repeated timing and hardware counters | `scripts/job_grow_phx.sbatch` (`MODE=times`, `MODE=ncu`), `scripts/job_grow9_phx.sbatch` | `grow_a100phx_*.csv`, `prof_grow_a100phx_*/`, `grow9_a100phx_*.csv` |
+| 131K / 32K, hardware counters (L2 hit rate, memory stalls, DRAM throughput) | `MODE=ncu scripts/job_grow_phx.sbatch` | `prof_grow_a100phx_17271030/` |
 | Receive batch 1 vs 8, each topology at its better batch (VI-A) | `scripts/job_bestR_phx.sbatch` (8 repetitions per point in 4 shuffled rounds) | `a100phx_bestR_*.csv` |
 | Drain vote (VI-A) | `scripts/thr.sh`, `scripts/job_thr_new3.sbatch` | `thr.csv`, `thr_new3.csv` |
-| SimX experiments without a GPU counterpart in the main run: 64 actors, CTA shapes, extra receive batches, step split | `scripts/job_paper.sh` | `a100_paper_<app>_{64,shape,Rx*,steps,steps_time}.csv` |
 
 ### H100
 
-Run inside a one-GPU allocation, for example `srun --jobid=<id> --overlap bash scripts/h100_paper.sh`. `h100_paper.sh`
+Run inside a one-GPU allocation, for example `STAGES=s256 srun --jobid=<id> --overlap bash scripts/h100_paper.sh`. `h100_paper.sh`
 builds `bin_h100` and `bin_h100_steps` if they are missing, and is resumable: each (stage, app) leaves a marker in
 `results/.h100_done/` and is skipped on a rerun.
 
 | Paper item | Command | Output in `results/` |
 |---|---|---|
-| Heatmap and table rows at 256 actors (batch 8), baseline-slowest and sender/counter trends, rank correlation with the A100 | `STAGES=s256 scripts/h100_paper.sh` | `h100_paper_<app>_256.csv` |
-| Receive batch 1 vs 8, each topology at its better batch, 256 / 4K / 32K actors (VI-A); shared-queue advantage at 32K | `STAGES=rsweep scripts/h100_paper.sh` | `h100_Rsweep_<app>_R{1,2,4,8,16}_<actors>.csv` |
+| Heatmap (Fig. in V-D) and table rows at 256 actors (batch 8), baseline-slowest and sender/counter trends, rank correlation with the A100 | `STAGES=s256 scripts/h100_paper.sh` | `h100_paper_<app>_256.csv` |
+| Receive batch 1 vs 8, each topology at its better batch, 256 / 4K / 32K actors (VI-A); shared-queue advantage at 32K | `STAGES=rsweep scripts/h100_paper.sh` (also runs R = 2, 4, 16, not used) | `h100_Rsweep_<app>_R{1,8}_<actors>.csv` |
 | Drain vote (VI-A) | `CUDAV=13.5 scripts/h100_thr.sh` | `h100_thr_cu135.csv` |
 | 131K / 32K, nine applications | `APPS="hs ig rp ps pl ts bf pm tm" OUT=results/h100_scale9.csv scripts/h100_scale6.sh` | `h100_scale9.csv` |
-| bf / pm / tm at 1K, 16K, 131K actors | `STAGES=scale scripts/h100_paper.sh` | `h100_<bf,pm,tm>_scale_*.csv` |
-| Nsight profiles at 256 actors | `STAGES=prof scripts/h100_paper.sh` | `h100_prof/` |
-| SimX experiments without a GPU counterpart in the main run | `STAGES=gap scripts/h100_paper.sh` | `h100_paper_<app>_{64,shape,Rx*,steps,steps_time}.csv` |
 
 A full rerun takes several GPU-hours per GPU. The 256-actor sweep of all 36 designs is the longest part (done markers and
 SPSC queues grow with the square of the actor count).
@@ -112,11 +108,11 @@ SPSC queues grow with the square of the actor count).
 ### Numbers: from results to the paper
 
 ```bash
-python3 scripts/paper_numbers.py      # every A100 number of V-D, checked against the text -> exp_report/261216_paper_numbers.csv
+python3 scripts/paper_numbers.py      # every A100 number of V-D, checked against the text -> exp_report/261216_paper_numbers.csv (and the A100 heatmap)
 python3 scripts/paper_h100.py         # the H100 column -> exp_report/261216_paper_numbers_h100.csv
 python3 scripts/paper_bestR.py        # A100 best-batch ratios and batch 1 / batch 8 (VI-A)
 python3 scripts/paper_vote.py         # A100 drain vote
-python3 scripts/paper.py              # tables of the longer draft, including the log-log R² (GPUP=h100 PROFDIR=h100_prof for the H100)
+python3 scripts/paper.py              # longer-draft tables, including the log-log R²; sections whose data are not on main print '-'
 ```
 
 - `paper_numbers.py` and `paper_fig_gpu.py` also need the SimX results of the paper (`all_runs.zip`, not in this repository;
@@ -126,20 +122,17 @@ python3 scripts/paper.py              # tables of the longer draft, including th
 - `exp_report/261216_PAPER_NUMBERS.md` lists each printed value with its data source and explains the choices made
   (discarded runs, the register cap for topological sort at 131K, which H100 each file comes from).
 
-### Which files the paper uses
+### What is not on main
 
-The GPU of every run is in the first column of each CSV.
+`results/` on this branch holds only the files read by the commands above, plus the 131K counter profiles. The GPU of every
+run is in the first column of each CSV (`h100_thr_cu135.csv` has none; it was measured on the H100 SXM). The other runs are
+on the experiment branches; `exp_report/261216_PAPER_NUMBERS.md` cites some of them:
 
-| Files | GPU | Used in the paper |
-|---|---|---|
-| A100 files listed in the A100 table above | A100-PCIE-40GB | yes |
-| `a100_Rsweep_*` | A100-PCIE-40GB, first receive-batch sweep (2 repetitions, overlapped other jobs) | no; replaced by `a100phx_bestR_*` |
-| `grow9_a100phx_17295696.csv` | A100 80GB PCIe | no; supporting data for the 131K analysis |
-| `h100_paper_*`, `h100_Rsweep_*`, `h100_scale9.csv`, `h100_<bf,pm,tm>_scale_*`, `h100_thr_cu135.csv` | H100 80GB HBM3 (SXM) | yes (`h100_thr_*` has no GPU column; measured on the SXM) |
-| `h100d10_*` | H100 80GB HBM3, newer driver (615.71.10), partial rerun | no (per-cell times within 3% of the main runs) |
-| `h100_256.csv`, `h100_4096.csv`, `h100_32768.csv`, `h100_R{1,8}_*`, `h100_scale_{1024,16384,131072}.csv`, `h100_rp_q1024_256.csv` | H100 PCIe | no |
-| `h200_*` | H200 | no; earlier work |
-| `h200b*`, `h200c*`, `h200d*`, `prof_h200b*`, `prof_new3_gh200/` | GH200 | no; earlier work |
+| Data | Branch |
+|---|---|
+| First A100 receive-batch sweep (`a100_Rsweep_*`, discarded), A100 131K repeats (`grow*_a100phx_*`, including an A100 80GB run), A100 CTA shapes, extra receive batches, step split, lane counts | `a100-sweep` |
+| H100 R = 2, 4, 16, H100 64 actors, shapes, step split, Nsight profiles, bf / pm / tm scaling, driver rerun (`h100d10_*`), H100 PCIe runs | `h100-sweep` |
+| GH200 and H200 runs (earlier work) | both |
 
 ## Notes
 

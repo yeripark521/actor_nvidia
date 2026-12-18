@@ -5,6 +5,9 @@ the raw results. **46 rows are compared with a printed value and all agree** at 
 the longer draft (`147c02d`) and are no longer printed; the `location` column says which. Results of the pending GPU jobs (last
 section) are not included yet.
 
+> On `main`, `results/` holds only the files the paper uses. Other files cited in this report (discarded runs, repeats, GH200,
+> H100 PCIe) are on the `a100-sweep` and `h100-sweep` branches.
+
 ## The paper as of 2026-12-18 (`nvidia_actor_paper`, uncommitted working tree)
 
 Every A100 and H100 number now printed in `sections/gpu.tex`, `sections/receive.tex` and `tables/gpu_ratios.tex` (the table
