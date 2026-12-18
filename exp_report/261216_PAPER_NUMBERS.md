@@ -24,7 +24,7 @@ column is kept here for reference.
 | *mid inputs* | | | | |
 | drain vote / batch 1 (4K, 32K actors) | – | 0.98 | 1.06 | 1.06 |
 | batch 8 / batch 1, per-actor (4K, 32K actors) | – | 1.70 | 1.97 | 2.02 |
-| time at 131K / time at 32K actors | – | 4.9 | 2.8 | 2.4 |
+| time at 131K / time at 32K actors | – | 4.9 (repeats 4.1–4.2) | 2.8 | 2.4 |
 
 - SimX best-batch values are taken from `sections/receive.tex`, at 256 actors.
 - **A100 best-batch range (changed 2026-12-17):** now from a run with 8 repetitions per point (Phoenix A100). The first batch
@@ -52,7 +52,7 @@ printed in the paper.**
 | per-warp / per-actor, better of batch 1 and 8 | 1.69 | 1.41–1.46 | 1.39–1.44 |
 | per-CTA / per-actor, better of batch 1 and 8 | 2.1 | 1.45–1.57 | 1.37–1.40 |
 | drain vote / batch 1 | – | 0.98 (9 apps) | 1.06 (9 apps) |
-| time at 131K / 32K actors | – | 4.9 (9 apps) | 2.8 (9 apps) |
+| time at 131K / 32K actors | – | 4.9 (9 apps; repeats 4.1–4.2) | 2.8 (9 apps) |
 
 - A100 nine-application growth (2026-12-17): the eight default-build ratios (4.89) plus `ts` from the register-capped build
   (`-maxrregcount=48`, `results/a100_rr48_32768.csv` and `a100_rr48_scale_131072.csv`, ratio 5.34): 4.94. The paper footnotes this.
@@ -187,7 +187,7 @@ Regenerate with `python3 scripts/paper_numbers.py` (it also rewrites the two Tik
 | per-CTA / per-actor | 2.1 | 1.45–1.57 | 1.38–1.44 |
 | *mid inputs* | | | |
 | drain vote / batch 1 (4K, 32K actors) | – | 0.98 (9 apps) | 1.03 (6 apps) |
-| time at 131K / time at 32K actors | – | 4.9 (8 apps) | 2.4 (9 apps) |
+| time at 131K / time at 32K actors | – | 4.9 (8 apps; repeats 4.1–4.2) | 2.4 (9 apps) |
 
 Other printed values: baseline slowest in 27 of 27 (application, input) cells; log-log R² of time against warp instructions
 0.92–0.98; per-actor batch 1 / batch 8 = 0.46–0.64 (was 0.43–0.58 from the discarded sweep) and shared queues 1.3–1.8 (1.28–1.82); active lanes in receive 9 (per-actor) against
@@ -207,8 +207,9 @@ Other printed values: baseline slowest in 27 of 27 (application, input) cells; l
 5. **GH200 random permutation at the default batch** (256, 4K, 32K actors) was run before the REPLY-queue size fix. Replacing those
    rows with fixed runs where available moved the checked ratios by at most 0.01. Full rerun: job 254738.
 6. **32K actors on the A100 varies between runs:** per-warp / per-actor is 0.79–0.98 over seven runs (median 0.90).
-7. **Growth from 32K to 131K actors** (4.9x on the A100, 2.4x on the GH200) is not explained. Smaller queues that fit in the L2
-   cache did not remove it. The two means cover different application sets (8 and 9).
+7. **Growth from 32K to 131K actors** (4.9x on the A100 in one run, 4.1–4.2x in three repeats; 2.4x on the GH200). Hardware
+   counters on a Phoenix A100 show the actors' state no longer fits in the L2 at 131K and the runs become bound by memory latency;
+   see "131K / 32K: why the A100 grows more than the H100". Smaller queues that fit in the L2 cache did not remove it. The two means cover different application sets (8 and 9).
 8. The A100 data come from more than one node (`violet2`, `frozone2`) and two CUDA versions (13.4, 13.5).
 
 ## Pending jobs
