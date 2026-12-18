@@ -17,16 +17,22 @@ Every A100 and H100 number now printed in `sections/gpu.tex`, `sections/receive.
 | table, 128K / 32K, caption "over nine applications" | A100 4.9; H100 2.8 | 4.94 (9 apps, `ts` register-capped); 2.79 (9 apps) | `violet2` + `a100_rr48_*`; `h100_scale9.csv` |
 | receive.tex, best batch, per-warp / per-actor | A100 1.41–1.46; H100 1.39–1.44 | 1.41 / 1.46 / 1.46; 1.40 / 1.39 / 1.44 | `a100phx_bestR_17271019.csv`; `h100_Rsweep_*` |
 | receive.tex, best batch, per-CTA / per-actor | A100 1.45–1.57; H100 1.37–1.40 | 1.50 / 1.57 / 1.45; 1.40 / 1.39 / 1.37 | as above |
-| receive.tex, per-actor batch 1 / batch 8 (A100 and H100 together) | 0.43–0.64 | A100 0.46–0.64, H100 0.43–0.53 | as above |
-| receive.tex, shared queues batch 1 / batch 8 (together) | 1.3–1.8 | A100 1.28–1.82, H100 1.32–1.81 | as above |
+| receive.tex, per-actor batch 1 / batch 8 | A100 0.46–0.64; H100 0.43–0.53 | same | as above |
+| receive.tex, shared queues batch 1 / batch 8 | 1.3–1.8 on both | A100 1.28–1.82, H100 1.32–1.81 | as above |
 | receive.tex, drain vote / batch 1 | A100 0.98; H100 1.06 | 0.98; 1.056 | `thr*.csv`; `h100_thr_cu135.csv` |
 | gpu.tex, baseline slowest | 27 of 27 cells, both GPUs | A100 27/27, H100 27/27 | `*_paper_*_256` |
 | gpu.tex, thread senders fastest with the shared topologies | both GPUs | A100 3/3, H100 3/3 topologies | as above |
 | gpu.tex, per-CTA vs global counters similar | both GPUs | A100 0.93 / 1.00 / 1.00, H100 1.00 / 1.00 / 1.00 | as above |
 | gpu.tex, Spearman rank correlation of the 36 geomeans | 0.99 | 0.988 | as above |
 | gpu.tex, best SimX design vs baseline on the H100 | about 15x | 15.0 (fastest on the H100: `o2s0e1`, 25.3) | as above |
-| gpu.tex, H100 keeps more of the shared-queue advantage at scale | qualitative | per-warp / per-actor at 131K: H100 0.74, A100 0.79–0.88 | `h100_scale_131072` + `h100_<bf,pm,tm>_scale_131072` |
+| gpu.tex, shared-queue advantage narrows beyond 16,384 actors on the A100, H100 keeps more | qualitative | per-warp / per-actor, mid, batch 8, A100 (9 apps): 0.65 / 0.59 / 0.55 / 0.62 / 0.70 / 0.90 / 0.79 at 64 / 256 / 1K / 4K / 16K / 32K / 131K; H100 SXM (9 apps): 0.61 / 0.61 / 0.76 at 256 / 4K / 32K | `fig_scaling.csv`; `h100_Rsweep_*_R8_*` |
 | gpu.tex, 131K explanation | L2 hit 90–94% → 71–76%, memory-dependency stalls ~4x, DRAM < 40% of peak | see "131K / 32K" below | `prof_grow_a100phx_17271030/` |
+
+The largest step on the A100 is 16K → 32K (0.70 → 0.90; 0.79–0.98 over seven runs), so "beyond 16,384" holds, though the
+ratio already rises from 4K (0.62). At 32K the H100 keeps more (0.76 against 0.90). At 1K, 16K and 131K the nine-application H100
+files (`h100_scale_{1024,16384,131072}.csv`) are from the **H100 PCIe**, not the SXM; the SXM has only bf, pm, tm there
+(`h100_<app>_scale_*`). On those three apps at 131K the two GPUs are equal (SXM 0.77, A100 0.76), so "keeps more" is shown at
+32K, not at 131K. The H100 PCIe (9 apps) gives 0.61 / 0.67 / 0.74 at 1K / 16K / 131K.
 
 The log-log R^2 (0.92–0.98) is from the A100 Nsight data; it was not recomputed for the H100. The 131K / 32K value printed is
 the nine-application `violet2` value (4.94); the repeats (4.1–4.2) cover eight applications and are not printed. A Phoenix job
