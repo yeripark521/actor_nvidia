@@ -1,5 +1,5 @@
 #!/bin/bash
-#SBATCH -A gts-ahayashi6 -q embers -p gpu-a100 --gres=gpu:a100:1 -c 8 --mem=32G -t 0:15:00 -J grow9_phx
+#SBATCH -A gts-ahayashi6 -q embers -p gpu-a100 --gres=gpu:a100:1 -C A100-40GB -c 8 --mem=32G -t 0:15:00 -J grow9_phx
 #SBATCH -o logs/grow9_phx_%j.out
 # 131K / 32K growth of the best overall design (o1s0e1, mid inputs, 32-slot rings) on all nine applications in one job.
 # With the default build, ts uses 56 registers per thread: 18 CTAs per SM x 108 SMs = 1944 < 2048 CTAs at 131K actors, so it

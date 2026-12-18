@@ -35,9 +35,10 @@ files (`h100_scale_{1024,16384,131072}.csv`) are from the **H100 PCIe**, not the
 32K, not at 131K. The H100 PCIe (9 apps) gives 0.61 / 0.67 / 0.74 at 1K / 16K / 131K.
 
 The log-log R^2 (0.92–0.98) is from the A100 Nsight data; it was not recomputed for the H100. The 131K / 32K value printed is
-the nine-application `violet2` value (4.94); the repeats (4.1–4.2) cover eight applications and are not printed. A Phoenix job
-that measures all nine in one run (`ts` from a `-maxrregcount=48` build) is pending: job 17295696,
-`scripts/job_grow9_phx.sbatch`, `results/grow9_a100phx_17295696.csv`.
+the nine-application `violet2` value (4.94); the repeats (4.1–4.2) cover eight applications and are not printed. A nine-application
+run in one job (`scripts/job_grow9_phx.sbatch`, `ts` from a `-maxrregcount=48` build) landed on an **A100 80GB** PCIe node
+(job 17295696): 3.60, see "131K / 32K" below. It is not the paper's A100 (40GB) and is not printed. The same job pinned to
+A100-40GB nodes (`-C A100-40GB`, job 17298519) is pending.
 
 ## All three GPUs side by side (2026-12-17)
 
@@ -141,6 +142,11 @@ text gives for the A100 and H100 together, 0.43–0.58 → 0.43–0.64 (H100 0.4
 | `frozone1` (`results/grow_a100f1.csv`) | 4.1 | 1.78 | 3.14 | 8 |
 | `frozone2` (`results/grow_a100.csv`) | 4.1 | 1.86 | 3.13 | 8 |
 | Phoenix, 2 shuffled rounds (`results/grow_a100phx_17271031.csv`) | 4.2 (rounds 4.1, 4.4) | 1.84 | 3.05 | 8 |
+| Phoenix **A100 80GB** PCIe, 6 shuffled rounds (`results/grow9_a100phx_17295696.csv`) | 3.60 (8 apps 3.62; rounds 3.59–3.60) | 1.80 | 2.73 | 9 (`ts` at 48 registers) |
+
+The A100 80GB has the same 108 SMs and 40 MB L2 as the 40GB but faster memory (HBM2e, 1.94 TB/s against 1.56 TB/s); it grows
+3.6x instead of 4.1–4.9x. In that run `ts` takes the same time at 32K from the 56-register and the 48-register builds (ratio
+1.000), so the register cap does not bias the `ts` ratio (3.43). Per application 131K / 32K: 3.46–3.83.
 
 So on the A100 the time grows about in proportion to the work from 32K on (2x, 3x, 4x the work: 1.8x, 3.1x, 4.1–4.2x): the
 GPU is already busy at 32K. The H100 grows 2.8x.
@@ -169,7 +175,8 @@ kernel each under the profiler, clocks locked):
 **The H100 in the 2.8x is not the H100 PCIe.** `h100_scale9.csv` (the 2.8x, all nine apps 2.6–3.1x) was measured on the
 **H100 80GB HBM3 (SXM: 132 SMs, 3.35 TB/s)**. The H100 PCIe (114 SMs, 2.0 TB/s), on the five apps it ran at 32K and 131K
 (`h100_scale_*`, `h100_32768.csv`), grows 3.3x; the A100 on the same five apps 4.6x. The growth follows the memory system:
-A100 PCIe (1.56 TB/s, 40 MB L2) 4.1–4.9x, H100 PCIe (2.0 TB/s, 50 MB) 3.3x, H100 SXM (3.35 TB/s, 50 MB) 2.8x.
+A100 40GB PCIe (1.56 TB/s, 40 MB L2) 4.1–4.9x, A100 80GB PCIe (1.94 TB/s, 40 MB L2) 3.6x, H100 PCIe (2.0 TB/s, 50 MB) 3.3x,
+H100 SXM (3.35 TB/s, 50 MB) 2.8x. The two A100s differ only in memory, which supports memory latency as the cause.
 
 **What can be written** (in `gpu.tex` since 2026-12-18, in place of "future work"): at 131K actors the actors' state no longer fits in the L2 on either GPU (hit rate about 95% → 75%),
 and the runtime becomes bound by memory latency (memory-wait stalls per instruction about 4x). The A100 has the smallest L2
