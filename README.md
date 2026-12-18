@@ -111,6 +111,7 @@ SPSC queues grow with the square of the actor count).
 ```bash
 python3 scripts/paper_numbers.py      # every A100 number of V-D, checked against the text -> exp_report/261216_paper_numbers.csv (and the A100 heatmap)
 python3 scripts/paper_h100.py         # the H100 column -> exp_report/261216_paper_numbers_h100.csv
+python3 scripts/paper_fig_h100.py     # the H100 heatmap (Fig. in V-D) -> paper/figures/gpu_heatmap.tex
 python3 scripts/paper_bestR.py        # A100 best-batch ratios and batch 1 / batch 8 (VI-A)
 python3 scripts/paper_vote.py         # A100 drain vote
 python3 scripts/paper.py              # longer-draft tables, including the log-log R² (GPUP=h100 PROFDIR=h100_prof for the H100);
