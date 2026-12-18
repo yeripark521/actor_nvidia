@@ -3,6 +3,7 @@
 # Definitions: time = median of PASS reps (wall ns); a "slowdown" is the geomean over the nine apps of time / time of the
 # best overall design o1s0e1 (as the paper's Fig. 4); speedup = baseline o0s0e0 time / design time. Large inputs unless said.
 import csv, glob, math, os, statistics, collections
+PREFIX = os.environ.get('GPUP', 'a100')  # result-file prefix: a100, h100, ...
 R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'results')
 APPS = ['hs', 'ps', 'tm', 'ig', 'pl', 'pm', 'rp', 'ts', 'bf']
 SIZES = {a: [16, 256, 4096] if a in ('hs', 'ig', 'rp') else [4, 16, 256] if a == 'ts' else [4, 16, 64] for a in APPS}
@@ -14,6 +15,10 @@ Q = ['SPSC', 'per-actor', 'per-warp', 'per-CTA']
 def gm(v):
     v = list(v)
     return math.exp(sum(map(math.log, v)) / len(v)) if v else float('nan')
+def corr(x, y):  # Pearson r (statistics.correlation needs Python 3.10)
+    mx, my = statistics.mean(x), statistics.mean(y)
+    sxy = sum((a - mx) * (b - my) for a, b in zip(x, y))
+    return sxy / math.sqrt(sum((a - mx) ** 2 for a in x) * sum((b - my) ** 2 for b in y))
 def f(x, d=2): return '-' if x != x else f'{x:.{d}f}'
 def load(pattern):
     t, st = collections.defaultdict(list), collections.Counter()
@@ -30,8 +35,8 @@ def merge(patterns):
     return t, st
 def apps_glob(fmt): return [fmt.format(a=a) for a in APPS]
 
-T256, S256 = merge(apps_glob('a100_paper_{a}_256.csv'))
-T64, S64 = merge(apps_glob('a100_paper_{a}_64.csv'))
+T256, S256 = merge(apps_glob(f'{PREFIX}_paper_{{a}}_256.csv'))
+T64, S64 = merge(apps_glob(f'{PREFIX}_paper_{{a}}_64.csv'))
 
 def rel(t, d, ref=BEST, size=None):
     """geomean over apps of time(d) / time(ref) at the large (or given index) size; returns (value, apps used)"""
@@ -74,8 +79,9 @@ for si in range(3):
         for b in APPS[i + 1:]:
             c = [d for d in ALL36 if (a, SIZES[a][si], d) in T256 and (b, SIZES[b][si], d) in T256]
             ra = ranks({d: T256[(a, SIZES[a][si], d)] for d in c}); rb = ranks({d: T256[(b, SIZES[b][si], d)] for d in c})
-            n = len(c); rho.append(1 - 6 * sum((ra[d] - rb[d]) ** 2 for d in c) / (n * (n * n - 1)))
-print(f'Spearman rank correlation between apps (same size class): median {statistics.median(rho):.2f}, minimum {min(rho):.2f}.\n')
+            n = len(c)
+            if n > 2: rho.append(1 - 6 * sum((ra[d] - rb[d]) ** 2 for d in c) / (n * (n * n - 1)))
+if rho: print(f'Spearman rank correlation between apps (same size class): median {statistics.median(rho):.2f}, minimum {min(rho):.2f}.\n')
 print('Best 5 designs, geomean time vs `o1s0e1`: ' + ', '.join(f'`{d}` {rel(T256, d)[0]:.2f}' for d in sorted(ALL36, key=lambda d: rel(T256, d)[0])[:5]) + '\n')
 
 def axis_table(t, size=None):
@@ -86,8 +92,13 @@ def axis_table(t, size=None):
 print('## IV-A/C One choice changed at a time (256 actors, large; time vs `o1s0e1`)\n')
 paper = {'SPSC queues': '43', 'per-warp queues': '1.30', 'per-CTA queues': '1.56', 'warp senders': '3.64', 'CTA senders': '2.00', 'done markers': '1.20',
          'per-CTA counters': 'within 3%', 'per-actor / thread / global (`o1s0e1`)': '1.00'}
-print('| Change | SimX (paper) | A100 | apps |\n|---|---|---|---|')
-for n, (v, k) in axis_table(T256).items(): print(f'| {n} | {paper[n]} | {f(v)} | {k} |')
+if PREFIX == 'a100':
+    print('| Change | SimX (paper) | A100 | apps |\n|---|---|---|---|')
+    for n, (v, k) in axis_table(T256).items(): print(f'| {n} | {paper[n]} | {f(v)} | {k} |')
+else:  # side by side with the A100 run
+    A = axis_table(merge(apps_glob('a100_paper_{a}_256.csv'))[0])
+    print(f'| Change | SimX (paper) | A100 | {PREFIX.upper()} | apps |\n|---|---|---|---|---|')
+    for n, (v, k) in axis_table(T256).items(): print(f'| {n} | {paper[n]} | {f(A[n][0])} | {f(v)} | {k} |')
 print('\n## IV-C Queue topology x sender (global counters, 256 actors, large; time vs `o1s0e1`)\n')
 print('| Sender | ' + ' | '.join(Q) + ' |\n|---|---|---|---|---|')
 for s, n in enumerate(('thread', 'warp', 'CTA')):
@@ -104,7 +115,7 @@ for title, src in (('V-A Actors (large inputs)', None), ('V-A Input size (256 ac
     print('| Option | ' + ' | '.join(c for c, _ in cols) + ' |\n|---|' + '---|' * len(cols))
     for n in cols[0][1]: print(f'| {n} | ' + ' | '.join(f(t[n][0]) for _, t in cols) + ' |')
 
-TR = {(r, n): merge(apps_glob(f'a100_Rsweep_{{a}}_R{r}_{n}.csv'))[0] for r in (1, 2, 4, 8, 16) for n in (256, 4096, 32768)}
+TR = {(r, n): merge(apps_glob(f'{PREFIX}_Rsweep_{{a}}_R{r}_{n}.csv'))[0] for r in (1, 2, 4, 8, 16) for n in (256, 4096, 32768)}
 print('\n## V-A Weak scaling of `o1s0e1` (large input per actor; time relative to 64 actors, geomean)\n')
 pts = [('64', T64), ('256', T256), ('4096', TR[(8, 4096)]), ('32768', TR[(8, 32768)])]
 print('| ' + ' | '.join(['Design'] + [p for p, _ in pts]) + ' |\n|---|' + '---|' * len(pts))
@@ -120,7 +131,7 @@ SH = {}
 for name, m in (('8 x 32', '8x1x32'), ('2 x 128', '2x4x32'), ('1 x 256', '1x8x32'), ('2 x 32 (64 actors)', '2x1x32')):
     t = collections.defaultdict(list)
     for a in APPS:
-        fn = f'{R}/a100_paper_{a}_shape.csv'
+        fn = f'{R}/{PREFIX}_paper_{a}_shape.csv'
         if os.path.exists(fn):
             for x in csv.DictReader(open(fn)):
                 if x['status'] == 'PASS' and x['machine'] == m: t[(x['app'], int(x['size']), x['design'])].append(int(x['ns']))
@@ -138,7 +149,7 @@ for n in tabs[0]:
     if not n.startswith('per-actor /'): print(f'| {n} (vs `o1s0e1`) | ' + ' | '.join(f(x[n][0]) for x in tabs) + ' |')
 
 print('\n## VI-A Receive batch R (large inputs, geomean time vs R = 8 of the same design)\n')
-TX = {r: merge(apps_glob(f'a100_paper_{{a}}_Rx{r}.csv'))[0] for r in (1, 2, 4, 8, 16)}
+TX = {r: merge(apps_glob(f'{PREFIX}_paper_{{a}}_Rx{r}.csv'))[0] for r in (1, 2, 4, 8, 16)}
 print('| Actors | Design | R=1 | R=2 | R=4 | R=8 | R=16 |\n|---|---|---|---|---|---|---|')
 for n in (256, 4096, 32768):
     for d in ('o1s0e1', 'o2s0e1', 'o3s0e1', 'o0s2e1'):
@@ -150,7 +161,8 @@ print('\n**Each topology at its own best R** (thread senders, global counters; t
 print('| Actors | per-actor | per-warp | per-CTA |\n|---|---|---|---|')
 for n in (256, 4096, 32768):
     def best(a, d): return min(TR[(r, n)][(a, LARGE[a], d)] for r in (1, 2, 4, 8, 16) if (a, LARGE[a], d) in TR[(r, n)])
-    print(f'| {n} | ' + ' | '.join(f(gm(best(a, f"o{o}s0e1") / best(a, "o1s0e1") for a in APPS)) for o in (1, 2, 3)) + ' |')
+    have = [a for a in APPS if all((a, LARGE[a], 'o1s0e1') in TR[(r, n)] for r in (1, 2, 4, 8, 16))]
+    print(f'| {n} | ' + ' | '.join(f(gm(best(a, f"o{o}s0e1") / best(a, "o1s0e1") for a in have)) for o in (1, 2, 3)) + ' |')
 print('\n**R = 1 on per-actor queues with every sender and termination** (256 actors, large; time vs R = 8 of the same design)\n')
 print('| Sender | done markers | global | per-CTA |\n|---|---|---|---|')
 for s, n in enumerate(('thread', 'warp', 'CTA')):
@@ -165,7 +177,7 @@ for s, n in enumerate(('thread', 'warp', 'CTA')):
 STEPS = ['loop', 'main', 'claim', 'publish', 'recv', 'handler', 'term', 'done']
 raw = collections.defaultdict(list)
 for a in APPS:
-    fn = f'{R}/a100_paper_{a}_steps.csv'
+    fn = f'{R}/{PREFIX}_paper_{a}_steps.csv'
     if os.path.exists(fn):
         for x in csv.DictReader(open(fn)):
             raw[(x['app'], x['design'])].append([int(x[s]) for s in STEPS])
@@ -189,7 +201,7 @@ for d in [f'o{o}s{s}e1' for s in range(3) for o in range(4)] + ['o1s0e0', 'o1s0e
     m = [100 * statistics.mean(c) for c in zip(*vals)]
     print(f'| `{d}` | ' + ' | '.join(f'{x:.0f}' for x in m) + f' | {sum(m):.0f} |')
 # instrumentation cost
-ti, _ = merge(apps_glob('a100_paper_{a}_steps_time.csv'))
+ti, _ = merge(apps_glob(f'{PREFIX}_paper_{{a}}_steps_time.csv'))
 v = [ti[k] / T256[k] for k in ti if k in T256]
 if v: print(f'\nInstrumented / plain wall time: geomean {gm(v):.2f} ({len(v)} points).')
 
@@ -199,7 +211,7 @@ print('| App | designs | log-log R^2 (time under no profiler vs instructions) |\
 for a in APPS:
     pts = []
     s = SIZES[a][1]
-    base = 'prof_new3' if a in ('bf', 'pm', 'tm') else 'prof'
+    base = os.environ.get('PROFDIR') or ('prof_new3' if a in ('bf', 'pm', 'tm') else 'prof')
     for d in ALL36:
         fn = f'{R}/{base}/ncu/{d}_{a}.csv'
         if not os.path.exists(fn) or (a, s, d) not in T256: continue
@@ -208,6 +220,6 @@ for a in APPS:
         pts.append((math.log(float(rows[-1][rows[0].index('smsp__inst_executed.sum')].replace(',', ''))), math.log(T256[(a, s, d)])))
     if len(pts) > 2:
         x, y = zip(*pts)
-        print(f'| {a} | {len(pts)} | {statistics.correlation(x, y) ** 2:.2f} |')
+        print(f'| {a} | {len(pts)} | {corr(x, y) ** 2:.2f} |')
     else:
         print(f'| {a} | {len(pts)} | - |')
